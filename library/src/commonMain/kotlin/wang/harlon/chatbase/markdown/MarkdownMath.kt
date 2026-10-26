@@ -220,14 +220,15 @@ private class MathScanner(
 
     /**
      * 流式中到结尾都没有闭合串的行内公式：其后还没换行才当成还没写完，原位留 pending 占位并丢弃这一行剩下的半截源码。
-     * 单 `$` 还要求已到达的内容里有 `\`、`^`、`_`、`{`：「价格 $5 起」「$5/月」这类金额照常显示，
-     * 否则这一行余下的正文会一直藏到换行才出现。最坏情况也只藏到行尾，换行一到即按普通文本显示。
+     * 单 `$` 还要求已到达的内容里有 `\`、`^`、`_`、`{`，或者是字母起头、还没遇到空白的一个词（`$a`、`$x`）：
+     * 「价格 $5 起」「$5/月」这类金额照常显示，否则这一行余下的正文会一直藏到换行才出现。
+     * 最坏情况也只藏到行尾，换行一到即按普通文本显示。
      */
     private fun tryPendingInline(contentStart: Int, requireHint: Boolean): Boolean {
         if (!streaming) return false
         val rest = src.substring(contentStart)
         if ('\n' in rest) return false
-        if (requireHint && rest.none { it in PENDING_HINT_CHARS }) return false
+        if (requireHint && rest.none { it in PENDING_HINT_CHARS } && !isLeadingWord(rest)) return false
         out.append(start).append(spans.size).append(end)
         spans.add(MathSpan(rest.trim(), display = false, source = src.substring(pos), pending = true))
         pos = src.length
@@ -252,6 +253,9 @@ private class MathScanner(
         pos = end + 1
         return true
     }
+
+    /** 字母起头且还没遇到空白：`$a` 正在写变量名；一旦出现空白（`$HOME 目录`）就按普通文本。 */
+    private fun isLeadingWord(rest: String): Boolean = rest.first().isLetter() && rest.none { it.isWhitespace() }
 
     /** 公式内部（去掉首尾换行后）出现空行，即跨了 Markdown 段落边界。 */
     private fun crossesBlankLine(latex: String): Boolean = latex.trim().lineSequence().any { it.isBlank() }

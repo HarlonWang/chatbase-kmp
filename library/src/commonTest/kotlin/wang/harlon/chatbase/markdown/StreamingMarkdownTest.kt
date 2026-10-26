@@ -102,6 +102,8 @@ class StreamingMarkdownTest {
             ),
             streamParagraph("判别式 \$\\Delta\$，根 \$x_1"),
         )
+        // 字母起头的一个词：正在写变量名
+        assertEquals(listOf(MdInline.Text("设 "), MdInline.Math("a", display = false, pending = true)), streamParagraph("设 \$a"))
         // 切块停在单独的反斜杠上：先不显示
         assertEquals(listOf(MdInline.Text("对于")), streamParagraph("对于 \\"))
         // 列表项里同样留在原位
@@ -116,6 +118,7 @@ class StreamingMarkdownTest {
             "价格 \$5 起", // 金额
             "价格 \$5/月，\$10+", // 金额里的 / +，不足以认定是公式
             "单独一个 \$",
+            "\$HOME 目录", // 字母起头但已遇到空白
             "\$ x^2", // 开头后是空白
             "`\$x^2` 是代码", // 行内代码里
             "```\n\$x^2\n", // 围栏代码块里
