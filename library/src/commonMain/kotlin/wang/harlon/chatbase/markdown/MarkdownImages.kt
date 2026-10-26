@@ -22,10 +22,9 @@ internal fun splitInline(inline: List<MdInline>): List<InlineSegment> {
     val segments = ArrayList<InlineSegment>()
     val pending = ArrayList<MdInline>()
     fun flushText() {
-        if (pending.isNotEmpty()) {
-            segments.add(InlineSegment.Text(pending.toList()))
-            pending.clear()
-        }
+        // 只剩空白与换行（如同一行两个 `$$…$$` 之间的空格）不成段，否则会渲染出一行空白
+        if (pending.any { !it.isBlankInline() }) segments.add(InlineSegment.Text(pending.toList()))
+        pending.clear()
     }
     inline.forEach { node ->
         when {
@@ -46,3 +45,6 @@ internal fun splitInline(inline: List<MdInline>): List<InlineSegment> {
 
 private fun String.isHttpUrl(): Boolean =
     startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)
+
+private fun MdInline.isBlankInline(): Boolean =
+    this == MdInline.SoftBreak || this == MdInline.HardBreak || (this is MdInline.Text && literal.isBlank())
