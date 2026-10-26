@@ -56,11 +56,12 @@ sealed interface MdInline {
  * commonTest 里的公式用例自然两端同跑。
  *
  * @param streaming 内容仍在流式追加：行首起头、到结尾都没有闭合串的块级公式按「还没写完」处理，
- *   解析成 pending 的公式节点并丢弃其后的内容，留在它所在的列表项、引用块里；非流式下未闭合的定界符按普通文本
+ *   解析成 pending 的公式节点并丢弃其后的内容，留在它所在的列表项、引用块里；行内公式同理，但只在其后还没换行时成立；
+ *   非流式下未闭合的定界符按普通文本
  */
 fun parseMarkdown(markdown: String, streaming: Boolean = false): MdDocument {
     val extraction = extractMath(markdown, streaming)
-    if (extraction.spans.isEmpty()) return parseMarkdownDialect(markdown)
+    if (extraction.spans.isEmpty()) return parseMarkdownDialect(extraction.markdown)
     return restoreMath(parseMarkdownDialect(extraction.markdown), extraction)
 }
 

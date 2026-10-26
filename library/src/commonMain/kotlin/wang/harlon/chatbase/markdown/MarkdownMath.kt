@@ -4,7 +4,8 @@ package wang.harlon.chatbase.markdown
  * LaTeX 公式的抽出与回填：解析前把源串里的公式换成占位符，解析后在 AST 上换回 Math 节点。
  *
  * 识别四种定界符：`$$…$$`、`\[…\]` 为块级，`\(…\)`、`$…$` 为行内。
- * 围栏代码块与行内代码原样跳过；未闭合的定界符一律按普通文本处理，流式中间态不会闪成公式。
+ * 围栏代码块与行内代码原样跳过；未闭合的定界符按普通文本处理，流式中还没写完的公式见 [MathScanner.tryPendingDisplay]、
+ * [MathScanner.tryPendingInline]。
  * 单 `$` 走 Pandoc 式规则防金额误伤：开头后不能是空白，结尾前不能是空白、结尾后不能跟数字。
  */
 internal class MathSpan(val latex: String, val display: Boolean, val source: String, val pending: Boolean = false)
@@ -137,6 +138,11 @@ private class MathScanner(
 
     private fun handleBackslash() {
         val next = src.getOrNull(pos + 1)
+        if (next == null && streaming) {
+            // 流式切块停在单独的 `\` 上：多半是 `\(`、`\[` 或命令的开头，先不显示，下一块到了再判
+            pos++
+            return
+        }
         when (next) {
             '[' -> if (tryDelimited(open = "\\[", close = "\\]", display = true)) return
             '(' -> if (tryDelimited(open = "\\(", close = "\\)", display = false)) return
@@ -186,7 +192,7 @@ private class MathScanner(
         val start = pos + open.length
         var end = src.indexOf(close, start)
         while (end >= 0 && src[end - 1] == '\\') end = src.indexOf(close, end + 1)
-        if (end < 0) return display && tryPendingDisplay(start)
+        if (end < 0) return if (display) tryPendingDisplay(start) else tryPendingInline(start, requireHint = false)
         val latex = src.substring(start, end)
         // 公式不跨段：跨空行的闭合串多半是后文另一个公式或代码里的 $$，配对会吞掉中间的段落、列表和围栏
         if (latex.isBlank() || crossesBlankLine(latex)) return false
@@ -213,6 +219,22 @@ private class MathScanner(
     }
 
     /**
+     * 流式中到结尾都没有闭合串的行内公式：其后还没换行才当成还没写完，原位留 pending 占位并丢弃这一行剩下的半截源码。
+     * 单 `$` 还要求已到达的内容里有 `\`、`^`、`_`、`{`：「价格 $5 起」「$5/月」这类金额照常显示，
+     * 否则这一行余下的正文会一直藏到换行才出现。最坏情况也只藏到行尾，换行一到即按普通文本显示。
+     */
+    private fun tryPendingInline(contentStart: Int, requireHint: Boolean): Boolean {
+        if (!streaming) return false
+        val rest = src.substring(contentStart)
+        if ('\n' in rest) return false
+        if (requireHint && rest.none { it in PENDING_HINT_CHARS }) return false
+        out.append(start).append(spans.size).append(end)
+        spans.add(MathSpan(rest.trim(), display = false, source = src.substring(pos), pending = true))
+        pos = src.length
+        return true
+    }
+
+    /**
      * 单 `$`：只看最近一个未转义的 `$`，它不满足闭合条件就把开头的 `$` 当普通字符，
      * 不继续往后找——否则「$5 和 $3 和 $x$」会被整段吞成公式。
      */
@@ -221,7 +243,7 @@ private class MathScanner(
         if (first.isWhitespace()) return false
         var end = src.indexOf('$', pos + 1)
         while (end >= 0 && src[end - 1] == '\\') end = src.indexOf('$', end + 1)
-        if (end < 0) return false
+        if (end < 0) return tryPendingInline(pos + 1, requireHint = true)
         if (src[end - 1].isWhitespace()) return false
         if (src.getOrNull(end + 1)?.isDigit() == true) return false
         val latex = src.substring(pos + 1, end)
@@ -251,6 +273,9 @@ private class MathScanner(
 
     private companion object {
         const val MATH_HINT_CHARS = "\\^_={}+*/<>|[]"
+
+        /** 未闭合的单 `$` 只认这几个金额、正文里几乎不会出现的 LaTeX 记号。 */
+        const val PENDING_HINT_CHARS = "\\^_{"
     }
 }
 

@@ -228,11 +228,13 @@ private fun InlineText(
     // 与绘制时的系统主题一致，占位内容才会直接画预测量结果，不再按另一种主题重测
     val dark = isSystemInDarkTheme()
     // 字体异步加载完成后 measurer 换新实例，公式随之按真正的数学字体重新测量
-    val (text, inlineContent) = remember(nodes, styles, measurer, config, dark) {
+    val pendingContent = rememberPendingInlineMath(styles.codeBackground)
+    val (text, inlineContent) = remember(nodes, styles, measurer, config, dark, pendingContent) {
         val content = LinkedHashMap<String, InlineTextContent>()
         val annotated = buildAnnotatedString {
-            appendInline(nodes, styles) { latex ->
-                val inline = measurer.inlineContent(latex, config, dark)
+            appendInline(nodes, styles) { math ->
+                val latex = math.latex
+                val inline = if (math.pending) pendingContent else measurer.inlineContent(latex, config, dark)
                 if (inline == null) {
                     withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = styles.codeBackground)) {
                         append(latex)
@@ -279,13 +281,13 @@ private fun List<MdInline>.containsMath(): Boolean = any { node ->
 
 private fun buildInline(nodes: List<MdInline>, styles: InlineStyles): AnnotatedString = buildAnnotatedString {
     // 没有公式的路径：公式节点不会出现，兜底按源码追加
-    appendInline(nodes, styles) { latex -> append(latex) }
+    appendInline(nodes, styles) { math -> append(math.latex) }
 }
 
 private fun AnnotatedString.Builder.appendInline(
     nodes: List<MdInline>,
     styles: InlineStyles,
-    appendMath: AnnotatedString.Builder.(latex: String) -> Unit,
+    appendMath: AnnotatedString.Builder.(math: MdInline.Math) -> Unit,
 ) {
     nodes.forEach { node ->
         when (node) {
@@ -313,7 +315,7 @@ private fun AnnotatedString.Builder.appendInline(
             is MdInline.Image -> appendInline(node.children, styles, appendMath)
 
             // 标题、表格单元格里的块级公式没有独立一行可占，一律按行内渲染
-            is MdInline.Math -> appendMath(node.latex)
+            is MdInline.Math -> appendMath(node)
 
             MdInline.SoftBreak -> append(" ")
             MdInline.HardBreak -> append("\n")

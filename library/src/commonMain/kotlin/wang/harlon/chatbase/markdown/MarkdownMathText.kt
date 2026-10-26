@@ -2,20 +2,26 @@ package wang.harlon.chatbase.markdown
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.hrm.latex.renderer.LatexAutoWrap
@@ -90,5 +96,16 @@ internal fun PendingMathBlock(textStyle: TextStyle) {
                 .height(barHeight)
                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp)),
         )
+    }
+}
+
+/**
+ * 流式中还没写完的行内公式：一字宽的骨架，不显示半截源码。
+ * 闭合后换成公式只在本行内左右挤动；公式比字高时行被撑高，内容只往上推。
+ */
+@Composable
+internal fun rememberPendingInlineMath(color: Color): InlineTextContent = remember(color) {
+    InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        Box(Modifier.fillMaxSize().padding(vertical = 2.dp).background(color, RoundedCornerShape(4.dp)))
     }
 }
