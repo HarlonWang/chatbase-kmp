@@ -1,7 +1,9 @@
 package wang.harlon.chatbase.markdown
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,7 +36,7 @@ import com.hrm.latex.renderer.model.LatexTheme
  * 公式渲染接线（huarangmeng/latex，纯 Compose）。
  *
  * - 行内公式由 [InlineText] 经 `InlineTextContent` 嵌进 `Text`，与周围文字共享基线；
- * - 块级公式走 [MathBlock]：`LatexAutoWrap` 在关系符、加减号处换行，不横向滚动；
+ * - 块级公式走 [MathBlock]：放得下时直接画预测量结果，超宽才交给 `LatexAutoWrap` 在关系符、加减号处换行，不横向滚动；
  * - 两条路径的尺寸都由 [LatexMeasurerState] 同步预测量，解析或测量失败时退回源码，不留空白。
  *
  * 主题只给前景色、背景透明，公式不会在气泡里画出一块色底。
@@ -68,16 +70,28 @@ private const val BLOCK_MATH_SCALE = 1.05f
 internal fun MathBlock(latex: String, textStyle: TextStyle) {
     val config = rememberMathConfig(textStyle, scale = BLOCK_MATH_SCALE)
     val measurer = rememberMathMeasurer(config)
-    val dimensions = remember(latex, measurer, config) { measurer.measure(latex, config) }
-    if (dimensions == null) {
+    val dark = isSystemInDarkTheme()
+    // inlineContent 里留着预测量的绘制结果，measure 随后直接命中同一份缓存
+    val measured = remember(latex, measurer, config, dark) {
+        measurer.inlineContent(latex, config, dark)?.let { content ->
+            measurer.measure(latex, config, dark)?.let { content to it }
+        }
+    }
+    if (measured == null) {
         // 解析或测量失败：按代码块展示源码，复制按钮顺带可用
         CodeBlock(code = latex, language = "latex")
         return
     }
-    // Latex() 在后台解析，首帧是空文档；用预测量高度托底，列表里不会先塌成 0 再撑开
+    val (content, dimensions) = measured
     val minHeight = with(LocalDensity.current) { dimensions.heightPx.toDp() }
-    Box(Modifier.fillMaxWidth().heightIn(min = minHeight).padding(vertical = 2.dp)) {
-        LatexAutoWrap(latex = latex, config = config)
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = minHeight).padding(vertical = 2.dp)) {
+        if (dimensions.widthPx <= constraints.maxWidth) {
+            // 放得下：直接画预测量结果，首帧就有公式
+            content.children(latex)
+        } else {
+            // 放不下才自动换行；Latex() 在后台解析，首帧是空文档，用预测量高度托底，不会先塌成 0 再撑开
+            LatexAutoWrap(latex = latex, config = config, isDarkTheme = dark)
+        }
     }
 }
 
