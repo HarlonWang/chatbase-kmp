@@ -52,6 +52,9 @@ internal fun rememberMathConfig(textStyle: TextStyle, scale: Float = 1f): LatexC
 @Composable
 internal fun rememberMathMeasurer(config: LatexConfig): LatexMeasurerState = rememberLatexMeasurer(config)
 
+/** 固定 lineHeight 是否会把超高的行内占位压在行框里（Android 是，iOS 否）。 */
+internal expect val fixedLineHeightClipsPlaceholders: Boolean
+
 /** 块级公式比正文略大一号，和 KaTeX display 模式观感一致。 */
 private const val BLOCK_MATH_SCALE = 1.05f
 

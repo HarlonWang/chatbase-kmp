@@ -64,6 +64,8 @@ object SampleData {
         - 等比级数 $\sum_{n=0}^{\infty} ar^n = \frac{a}{1-r}$，当 $|r| < 1$
         - 高斯积分 $$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}$$
 
+        行内也会出现比字高得多的公式：前面先垫一行文字让它折到段落中间，比如 $\displaystyle \sum_{k=1}^{n} k = \frac{n(n+1)}{2}$ 这样带上下限的求和，上下相邻的两行都不该被它压住。
+
         ## 矩阵
 
         $$

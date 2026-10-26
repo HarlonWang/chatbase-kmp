@@ -35,7 +35,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 
 /**
  * 将 Markdown 源串解析并以原生 Compose 渲染。
@@ -143,8 +145,14 @@ private fun ListBlock(
         items.forEachIndexed { index, item ->
             Row {
                 val marker = if (ordered) "${start + index}. " else "•  "
-                Text(marker, style = textStyle, fontWeight = if (ordered) FontWeight.Normal else FontWeight.Bold)
-                Column { MarkdownBlocks(item, textStyle, onImageClick) }
+                // 按首行基线对齐：首行被行内高公式撑高时，标记跟着文字走，不停在行顶
+                Text(
+                    marker,
+                    style = textStyle,
+                    fontWeight = if (ordered) FontWeight.Normal else FontWeight.Bold,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Column(Modifier.alignByBaseline()) { MarkdownBlocks(item, textStyle, onImageClick) }
             }
         }
     }
@@ -238,7 +246,24 @@ private fun InlineText(
         }
         annotated to content
     }
-    Text(text, style = style, textAlign = textAlign, inlineContent = inlineContent, modifier = modifier)
+    val mathStyle = remember(style, inlineContent) { style.fitInlineMath(inlineContent.values) }
+    Text(text, style = mathStyle, textAlign = textAlign, inlineContent = inlineContent, modifier = modifier)
+}
+
+/**
+ * 有行内公式比固定行高还高时，这一段改用字体自然行高。
+ * Android 上固定 lineHeight 会把每行压回同一高度，带上下限的求和、分式等占位撑不开行，压到上下相邻的行；
+ * 只放开含高公式的段落，其余段落行距不变。iOS 的固定行高本就会被占位撑开，不动。
+ */
+private fun TextStyle.fitInlineMath(contents: Collection<InlineTextContent>): TextStyle {
+    if (!fixedLineHeightClipsPlaceholders || !lineHeight.isSpecified) return this
+    val lineHeightSp = when {
+        lineHeight.isSp -> lineHeight.value
+        fontSize.isSp -> lineHeight.value * fontSize.value
+        else -> return this
+    }
+    val tall = contents.any { it.placeholder.height.isSp && it.placeholder.height.value > lineHeightSp }
+    return if (tall) copy(lineHeight = TextUnit.Unspecified) else this
 }
 
 private fun List<MdInline>.containsMath(): Boolean = any { node ->
