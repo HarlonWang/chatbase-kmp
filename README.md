@@ -79,6 +79,19 @@ ChatScreen(
 
 A minimal host that runs without any backend is in [`sample/`](sample/src/main/kotlin/wang/harlon/chatbase/sample/DemoChatHost.kt).
 
+## Quota panel and Pro monthly allowance
+
+`ChatQuotaPanel()` drops into an account or settings page and loads its own data; the host draws the title and frame. To control loading yourself, pair `ChatApi.fetchQuota()` with `ChatQuotaPanel(quota)`.
+
+Once the server enables the monthly allowance (`allowance` in chatbase 0.4.0+), the SDK automatically:
+
+- shows only the monthly allowance and its renewal date in the panel
+- labels each model in the picker with its usage level
+- shows one notice above the input bar when 20% or less is left
+- shows the renewal date and a "Continue with default model" button when it runs out
+
+To show the notice only once per period, persist `ChatHost.allowanceNoticedPeriod()` / `markAllowanceNoticed()`; without them it shows at most once per app launch. `onAiEvent` also receives `ChatAiEvent.AllowanceNotice`, so hosts with an exhaustive `when` over events need a branch for it.
+
 ## Wire protocol
 
 Documented with the server: [chatbase `docs/chat-protocol.md`](https://github.com/HarlonWang/chatbase/blob/main/docs/chat-protocol.md). Endpoints are relative to `ChatHost.apiBaseUrl`.

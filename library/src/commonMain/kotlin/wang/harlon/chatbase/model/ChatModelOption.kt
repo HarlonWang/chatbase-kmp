@@ -24,6 +24,8 @@ data class ChatModelCaps(
 /**
  * 一个可选聊天模型（`GET /api/chat/models`）。
  * `name`/`minTier`/`provider`/`caps` 带缺省容错：单条缺字段不该让整个目录解码失败（服务端仍按 tier 强制，不越权）。
+ *
+ * @param costLevel Pro 月度额度的消耗等级：0 = 包含在订阅内，1～3 递增；服务端未启用月度额度时不下发，为空即不展示
  */
 @Serializable
 data class ChatModelOption(
@@ -33,6 +35,7 @@ data class ChatModelOption(
     val provider: String = PROVIDER_DEFAULT,
     val providerName: String = PROVIDER_DEFAULT_NAME,
     val caps: ChatModelCaps = ChatModelCaps(),
+    val costLevel: Int? = null,
 ) {
     val proOnly: Boolean get() = minTier == TIER_PRO
 

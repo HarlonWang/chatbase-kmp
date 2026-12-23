@@ -124,7 +124,7 @@ class ChatStoreTest {
     }
 
     @Test
-    fun `错误行落库往返：分类、机器码、tier、authDegraded 全还原`() = runTest {
+    fun `错误行落库往返：全部字段还原`() = runTest {
         val id = store.createThread(firstMessageText = "hi")
         store.appendUserMessage(id, "hi")
         val error = ChatError(
@@ -134,6 +134,8 @@ class ChatStoreTest {
             detail = "quota exceeded",
             tier = ChatError.TIER_ANONYMOUS,
             authDegraded = true,
+            scope = ChatError.SCOPE_ALLOWANCE,
+            resetAt = "2027-01-23T07:03:00.000Z",
         )
         store.appendErrorMessage(id, error)
 

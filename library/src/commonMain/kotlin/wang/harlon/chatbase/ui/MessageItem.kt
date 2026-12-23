@@ -82,12 +82,13 @@ import wang.harlon.chatbase.model.Role
 fun MessageItem(
     message: ChatMessage,
     onRetry: () -> Unit,
+    onContinueWithDefault: () -> Unit,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (message.role) {
         Role.USER -> UserMessage(message, onOpenViewer, modifier)
-        Role.ASSISTANT -> AssistantMessage(message, onRetry, onOpenViewer, modifier)
+        Role.ASSISTANT -> AssistantMessage(message, onRetry, onContinueWithDefault, onOpenViewer, modifier)
     }
 }
 
@@ -181,6 +182,7 @@ private fun UserImageThumb(path: String, onClick: () -> Unit, modifier: Modifier
 private fun AssistantMessage(
     message: ChatMessage,
     onRetry: () -> Unit,
+    onContinueWithDefault: () -> Unit,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -232,7 +234,7 @@ private fun AssistantMessage(
             }
         } else if (error.code == ChatError.CODE_QUOTA_DEVICE) {
             // 个人配额触顶走专属卡片（登录 CTA / 纯提示），全局熔断仍走普通错误文案
-            QuotaLimitCard(error = error, onRetry = onRetry)
+            QuotaLimitCard(error = error, onRetry = onRetry, onContinueWithDefault = onContinueWithDefault)
         } else {
             Text(
                 text = stringResource(errorMessageRes(error)),
@@ -285,6 +287,7 @@ private fun MessageItemPreview() {
             MessageItem(
                 ChatMessage(1, Role.USER, "帮我用 Kotlin 写一个快速排序"),
                 onRetry = {},
+                onContinueWithDefault = {},
                 onOpenViewer = {},
             )
             MessageItem(
@@ -298,6 +301,7 @@ private fun MessageItemPreview() {
                         "- 平均时间复杂度 `O(n log n)`\n- 最坏 `O(n²)`",
                 ),
                 onRetry = {},
+                onContinueWithDefault = {},
                 onOpenViewer = {},
             )
         }

@@ -22,19 +22,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import wang.harlon.chatbase.core.epochMillis
+import wang.harlon.chatbase.engine.ChatApi
 import wang.harlon.chatbase.engine.ChatEngine
 import wang.harlon.chatbase.engine.ChatException
 import wang.harlon.chatbase.engine.VoiceTranscriber
 import wang.harlon.chatbase.host.ChatAiEvent
 import wang.harlon.chatbase.host.ChatAiOutcome
+import wang.harlon.chatbase.host.ChatAllowanceStep
 import wang.harlon.chatbase.host.ChatVoiceOutcome
 import wang.harlon.chatbase.host.chatHost
+import wang.harlon.chatbase.model.ChatAllowance
 import wang.harlon.chatbase.model.ChatError
 import wang.harlon.chatbase.model.ChatErrorCategory
 import wang.harlon.chatbase.model.ChatMessage
 import wang.harlon.chatbase.model.ChatModelCaps
 import wang.harlon.chatbase.model.ChatModelsProvider
 import wang.harlon.chatbase.model.ChatModelsResponse
+import wang.harlon.chatbase.model.ChatQuota
 import wang.harlon.chatbase.model.ChatUiState
 import wang.harlon.chatbase.model.Role
 import wang.harlon.chatbase.model.effectiveChatModelCaps
@@ -72,6 +76,7 @@ enum class VoiceNotice { EMPTY, FAILED, PRO_REQUIRED }
  * @param store 持久化层；默认内存实现（Demo/预览），正式宿主注入 Room 实现
  * @param selectedModelId 应答模型记录用（展示「哪个模型答的」）；默认读全局设置的用户选择
  * @param transcriber 语音转写；null 时语音入口不可用（Demo）
+ * @param loadQuota 查额度，只用于「月度额度快用完」的提示
  */
 class ChatViewModel(
     private val engine: ChatEngine,
@@ -79,6 +84,9 @@ class ChatViewModel(
     private val store: ChatStore = InMemoryChatStore(),
     private val transcriber: VoiceTranscriber? = null,
     private val loadModels: suspend () -> ChatModelsResponse = { ChatModelsProvider.get() },
+    loadQuota: suspend () -> ChatQuota = { ChatApi.fetchQuota() },
+    private val allowanceNotifier: AllowanceNotifier = AllowanceNotifier(loadQuota),
+    private val followServerDefault: () -> Unit = { chatHost.followServerDefault() },
     private val track: (ChatAiEvent) -> Unit = { chatHost.onAiEvent(it) },
     // 「手选 id × 是否 Pro」流，驱动能力位；懒取宿主，无宿主（单测）时静默为空流
     private val modelSelection: () -> Flow<Pair<String, Boolean>> = {
@@ -102,6 +110,11 @@ class ChatViewModel(
     // 可选模型目录 + 服务端默认（驱动模型选择器）。拉取失败保持空目录 → 选择器隐藏、请求不带 model。
     private val _catalog = MutableStateFlow(ChatModelsResponse())
     val catalog: StateFlow<ChatModelsResponse> = _catalog.asStateFlow()
+
+    /** 「月度额度快用完」的待展示提示，每期至多出现一次 */
+    val allowanceNotice: StateFlow<ChatAllowance?> = allowanceNotifier.notice
+
+    fun dismissAllowanceNotice() = allowanceNotifier.dismiss()
 
     /** 会话列表（抽屉数据源） */
     val threads: StateFlow<List<ThreadSummary>> =
@@ -316,6 +329,25 @@ class ChatViewModel(
     }
 
     /**
+     * 月度额度用完后，换回默认模型重发这条。联网搜索与生图不论用哪个模型都计入月度额度，
+     * 所以一并关掉，否则重发仍会被拦。
+     */
+    fun continueWithDefaultModel(message: ChatMessage) {
+        if (message.error?.isAllowanceExhausted != true || _uiState.value.isBusy) return
+        track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.SWITCHED_TO_DEFAULT))
+        followServerDefault()
+        _searchEnabled.value = false
+        _imageGenerationEnabled.value = false
+        retry(message)
+    }
+
+    private fun checkAllowance() {
+        viewModelScope.launch {
+            if (allowanceNotifier.check()) track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.LOW))
+        }
+    }
+
+    /**
      * 发送埋点。落点与后端 `chat_logs` 的写入时机对齐——那边记在配额检查之前，
      * 被限流 / 上游报错的请求同样留痕，所以这里也在发出前记，两侧行数可直接对账，
      * 残差只剩上报丢失一项。
@@ -406,11 +438,17 @@ class ChatViewModel(
                         durationMs = epochMillis() - startedAt,
                     ),
                 )
+                checkAllowance()
             },
             onFailure = { e ->
                 val error = (e as? ChatException)?.error
                     ?: ChatError(ChatErrorCategory.UNKNOWN, detail = e.toString())
                 track(failureEvent(error, epochMillis() - startedAt))
+                if (error.isAllowanceExhausted) {
+                    // 用完的卡片已经说清楚了，「快用完」的提示不该还挂着
+                    allowanceNotifier.dismiss()
+                    track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.EXHAUSTED))
+                }
                 // 已渲染部分丢弃，整条重试（中途断流语义）
                 replacePlaceholder(store.appendErrorMessage(threadId, error))
             },

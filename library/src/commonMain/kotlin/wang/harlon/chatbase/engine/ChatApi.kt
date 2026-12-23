@@ -34,6 +34,7 @@ import okio.SYSTEM
 import wang.harlon.chatbase.host.chatHost
 import wang.harlon.chatbase.model.ChatModelsProvider
 import wang.harlon.chatbase.model.ChatModelsResponse
+import wang.harlon.chatbase.model.ChatQuota
 import wang.harlon.chatbase.model.resolveEffectiveChatModel
 import wang.harlon.chatbase.ChatViewModel
 import wang.harlon.chatbase.core.logWarn
@@ -68,6 +69,12 @@ class ChatApi(
 
         /** 模型目录拉取入口，[ChatModelsProvider] 用它；目录接口公开只读，鉴权头有则带。 */
         internal suspend fun fetchModels(): ChatModelsResponse = sharedApi.fetchModels()
+
+        /**
+         * 查当前身份的额度（`GET /quota`），失败抛 [ChatException]。
+         * 只想展示的话直接放 `ChatQuotaPanel()`；宿主自己管加载与下拉刷新时用它，再把结果交给面板。
+         */
+        suspend fun fetchQuota(): ChatQuota = sharedApi.fetchQuota()
 
         /** 流式请求总时长上限：生成 2500~4000 字解读可能远超普通请求，放到 5 分钟 */
         private const val STREAM_REQUEST_TIMEOUT_MS = 300_000L
@@ -108,6 +115,8 @@ class ChatApi(
         val error: String? = null,
         val code: String? = null,
         val tier: String? = null,
+        val scope: String? = null,
+        val resetAt: String? = null,
     )
 
     private val json = wireJson
@@ -288,7 +297,7 @@ class ChatApi(
         val bodyError = parsed?.error ?: raw
         return ChatException(
             ChatErrors.markAuthDegraded(
-                ChatErrors.forStatus(response.status.value, parsed?.code, bodyError, parsed?.tier),
+                ChatErrors.forStatus(response.status.value, parsed?.code, bodyError, parsed?.tier, parsed?.scope, parsed?.resetAt),
                 sentAsLoggedIn,
             ),
         )
@@ -302,12 +311,28 @@ class ChatApi(
         )
     }
 
-    /** 请求语言由宿主解析（app 语言设置 + 系统语言），仅 "zh"/"en" 两值（与后端默认一致）。 */
     internal suspend fun fetchModels(): ChatModelsResponse {
         val response = client.get("$baseUrl/chat/models")
         if (!response.status.isSuccess()) throw toChatException(response, sentAsLoggedIn = false)
         return response.body<ChatModelsResponse>()
     }
 
+    internal suspend fun fetchQuota(): ChatQuota {
+        try {
+            val response = client.get("$baseUrl/quota") {
+                header("X-Install-Id", chatHost.installId())
+            }
+            if (!response.status.isSuccess()) throw toChatException(response, sentAsLoggedIn = false)
+            return response.body<ChatQuota>()
+        } catch (e: ChatException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            throw ChatException(ChatErrors.forThrowable(e))
+        }
+    }
+
+    /** 请求语言由宿主解析（app 语言设置 + 系统语言），仅 "zh"/"en" 两值（与后端默认一致）。 */
     private suspend fun resolveLang(): String = chatHost.requestLang()
 }

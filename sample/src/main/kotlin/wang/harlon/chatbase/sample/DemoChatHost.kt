@@ -22,8 +22,10 @@ object DemoChatHost : ChatHost {
     override fun openPaywall(source: String) {}
     override fun reportGeneratedImage(imageUrl: String) {}
 
-    override fun currentIsPro() = false
-    override val isPro: Flow<Boolean> = flowOf(false)
+    /** 只有演示 Pro 场景时改成 true（见 [AllowanceDemo]） */
+    var demoPro = false
+    override fun currentIsPro() = demoPro
+    override val isPro: Flow<Boolean> get() = flowOf(demoPro)
 
     private val modelChoice = MutableStateFlow(FOLLOW_SERVER_DEFAULT)
     override val chatModelChoice: Flow<String> get() = modelChoice

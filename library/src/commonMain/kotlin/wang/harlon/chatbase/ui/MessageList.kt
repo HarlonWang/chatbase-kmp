@@ -25,6 +25,7 @@ fun MessageList(
     messages: List<ChatMessage>,
     isSending: Boolean,
     onRetry: (ChatMessage) -> Unit,
+    onContinueWithDefault: (ChatMessage) -> Unit,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -56,6 +57,7 @@ fun MessageList(
             MessageItem(
                 message = message,
                 onRetry = { onRetry(message) },
+                onContinueWithDefault = { onContinueWithDefault(message) },
                 onOpenViewer = onOpenViewer,
             )
         }

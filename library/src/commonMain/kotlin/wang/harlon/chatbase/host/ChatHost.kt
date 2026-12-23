@@ -11,6 +11,9 @@ enum class ChatAiOutcome { OK, ERROR, INTERRUPTED }
 /** 语音录入的终态（转写前漏斗）；一次按住恰好一条。 */
 enum class ChatVoiceOutcome { SENT, CANCELLED, TOO_SHORT, EMPTY, ERROR, PERMISSION_DENIED, PRO_GATE }
 
+/** Pro 月度额度的三个节点：提示快用完、请求因用完被拦、用户点了「用默认模型继续」。 */
+enum class ChatAllowanceStep { LOW, EXHAUSTED, SWITCHED_TO_DEFAULT }
+
 /** SDK 上报给宿主的埋点事件；Requested 与 Completed 一次请求恰好各一条。 */
 sealed interface ChatAiEvent {
     data class Requested(
@@ -30,6 +33,9 @@ sealed interface ChatAiEvent {
         val outcome: ChatVoiceOutcome,
         val durationMs: Long? = null,
     ) : ChatAiEvent
+
+    /** Pro 月度额度提示；[ChatAllowanceStep.EXHAUSTED] 与同一次请求的 [Completed] 并存，不替代它。 */
+    data class AllowanceNotice(val step: ChatAllowanceStep) : ChatAiEvent
 }
 
 /** [ChatHost.openPaywall] 的 source 词汇，新增触点在此登记，别在调用点自造。 */
@@ -93,6 +99,15 @@ interface ChatHost {
 
     /** 单次语音录入时长上限（毫秒），与服务端校验闸同源。 */
     fun voiceMaxDurationMs(): Int = 60_000
+
+    /**
+     * 已提示过「月度额度快用完」的那一期（[markAllowanceNoticed] 存下的值），没有则为 null。
+     * 两个方法配对实现才能做到每期只提示一次；用默认实现时每次启动至多提示一次。
+     */
+    fun allowanceNoticedPeriod(): String? = null
+
+    /** 记下这一期已提示过，[period] 原样持久化即可，不要解析。 */
+    fun markAllowanceNoticed(period: String) {}
 
     /** 安装标识，随请求头 `X-Install-Id` 透传（服务端限流维度）。 */
     fun installId(): String

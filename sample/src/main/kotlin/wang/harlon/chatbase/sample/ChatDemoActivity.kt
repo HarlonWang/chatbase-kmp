@@ -36,6 +36,7 @@ class ChatDemoActivity : ComponentActivity() {
 /**
  * 基准与性能排查用的启动参数（adb / Macrobenchmark 通过 intent extra 传入）：
  * - `scenario`：plain / math / mixed 换成 [BenchmarkSamples] 里的固定会话；stream-math / stream-plain 让假引擎固定回复长文
+ * - `scenario` 另有 allowance / quota-panel：Pro 月度额度的演示，见 [AllowanceDemo]
  * - `chunkDelay`：假引擎每块输出的间隔毫秒，默认 30
  * - `strictMode`：打开主线程磁盘读写检测，违规打到 logcat 的 StrictMode 标签
  */
@@ -62,7 +63,11 @@ private fun DemoTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun DemoContent(real: Boolean, bench: BenchConfig, onBack: () -> Unit) {
-    if (real) {
+    if (bench.scenario == "allowance") {
+        AllowanceDemo.Chat(onBack)
+    } else if (bench.scenario == "quota-panel") {
+        AllowanceDemo.Panels()
+    } else if (real) {
         // 真实引擎（ChatScreen 默认即 ChatApi），空会话连生产
         ChatScreen(onBack = onBack)
     } else {

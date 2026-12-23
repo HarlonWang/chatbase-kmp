@@ -21,6 +21,23 @@
     <string name="chat_quota_login_cta">Sign in for more quota</string>
     <string name="chat_quota_user_exceeded">You&apos;ve used up today&apos;s quota. It resets tomorrow.</string>
     <string name="chat_quota_pro_exceeded">You&apos;ve been chatting a lot today — check back a bit later.</string>
+    <!-- Pro monthly allowance -->
+    <string name="chat_allowance_exhausted">You&apos;ve used up your Pro allowance for this period. The default model still works.</string>
+    <string name="chat_allowance_continue_default">Continue with default model</string>
+    <string name="chat_allowance_renewed">Your Pro allowance has renewed — resend to continue.</string>
+    <string name="chat_allowance_resets_on">Renews on %1$s</string>
+    <string name="chat_allowance_low">%1$s of your Pro allowance left</string>
+    <string name="chat_allowance_low_dismiss">Dismiss</string>
+    <!-- Quota panel -->
+    <string name="chat_panel_allowance_used">%1$s of Pro allowance used</string>
+    <string name="chat_panel_allowance_exhausted">Pro allowance used up</string>
+    <string name="chat_panel_daily_used">%1$s of today&apos;s quota used</string>
+    <string name="chat_panel_daily_exhausted">Today&apos;s quota used up</string>
+    <string name="chat_panel_resets_in_hours">Resets in about %1$s h</string>
+    <string name="chat_panel_resets_soon">Resets soon</string>
+    <string name="chat_panel_error">Couldn&apos;t load quota</string>
+    <!-- Args: 1 month number, 2 day, 3 English month abbreviation -->
+    <string name="chat_month_day">%3$s %2$s</string>
     <string name="chat_model_unlock_title">Pro-only model</string>
     <string name="chat_model_unlock_message">%1$s is currently available to Pro only. You can keep using the default model.</string>
     <string name="chat_model_unlock_dismiss">Got it</string>
@@ -28,6 +45,10 @@
     <string name="chat_model_picker_title">Choose a model</string>
     <string name="chat_model_cap_images">Reads images</string>
     <string name="chat_model_cap_search">Web search</string>
+    <string name="chat_model_cost_included">Included</string>
+    <string name="chat_model_cost_low">Low usage</string>
+    <string name="chat_model_cost_medium">Medium usage</string>
+    <string name="chat_model_cost_high">High usage</string>
     <string name="chat_model_meta_separator"> · </string>
     <!-- 模型出处。刻意是事实陈述而非 "Powered by OpenAI" 那类品牌宣传语——后者读起来像背书。
          措辞受 OpenAI 品牌指南约束：提及模型必须表述精确，且禁止 "Powered by ChatGPT"/
