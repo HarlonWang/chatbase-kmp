@@ -48,6 +48,7 @@ import wang.harlon.chatbase.engine.ChatEngine
 import wang.harlon.chatbase.engine.VoiceTranscriber
 import wang.harlon.chatbase.model.ChatModelsProvider
 import wang.harlon.chatbase.model.ChatModelsResponse
+import wang.harlon.chatbase.model.ChatQuota
 import wang.harlon.chatbase.model.catalogProviderNames
 import wang.harlon.chatbase.host.chatHost
 import wang.harlon.chatbase.resources.chat_voice_empty
@@ -65,6 +66,7 @@ data class ChatSuggestion(val label: String, val prompt: String)
  * @param engine 默认正式引擎 [ChatApi]；Demo 可注入 FakeChatEngine。
  * @param persistent Demo/预览可关（纯内存模式）
  * @param loadModels 模型目录来源；默认拉线上目录。离线 Demo、性能基准传固定目录，避免网络请求与目录到达后的重组
+ * @param loadQuota 额度来源，只用于「月度额度快用完」的提示；离线 Demo 传固定值
  * @param navigationIcon 顶栏左侧图标；null 时为调用 [onBack] 的返回箭头。chat 作为宿主首页时用它放设置入口。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,10 +80,11 @@ fun ChatScreen(
     transcriber: VoiceTranscriber? = ChatApi.sharedTranscriber,
     loadModels: suspend () -> ChatModelsResponse = { ChatModelsProvider.get() },
     navigationIcon: (@Composable () -> Unit)? = null,
+    loadQuota: suspend () -> ChatQuota = { ChatApi.fetchQuota() },
 ) {
     val store = if (persistent) rememberDefaultChatStore() else remember { InMemoryChatStore() }
     val viewModel: ChatViewModel = viewModel(key = "chat") {
-        ChatViewModel(engine, initialMessages, store, transcriber = transcriber, loadModels = loadModels)
+        ChatViewModel(engine, initialMessages, store, transcriber = transcriber, loadModels = loadModels, loadQuota = loadQuota)
     }
     val state by viewModel.uiState.collectAsState()
     val showNotice = rememberShowNotice()
@@ -179,7 +182,15 @@ fun ChatScreen(
                     val searchActive by viewModel.searchEnabled.collectAsState()
                     val imageGenerationActive by viewModel.imageGenerationEnabled.collectAsState()
                     val caps by viewModel.currentCaps.collectAsState()
+                    val allowanceNotice by viewModel.allowanceNotice.collectAsState()
                     Column {
+                        allowanceNotice?.let {
+                            AllowanceNoticeBar(
+                                allowance = it,
+                                onDismiss = viewModel::dismissAllowanceNotice,
+                                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                            )
+                        }
                         // 建议动作行（描边 = 建议、填充的「当前配置」行 = 已生效状态，靠样式分层）：
                         // 宿主按入口注入，仅空会话欢迎态展示——发送后与恢复历史会话都自然隐藏
                         if (suggestions.isNotEmpty() && state.messages.isEmpty()) {
@@ -244,6 +255,7 @@ fun ChatScreen(
                             messages = state.messages,
                             isSending = state.isSending,
                             onRetry = viewModel::retry,
+                            onContinueWithDefault = viewModel::continueWithDefaultModel,
                             onOpenViewer = { viewer = it },
                         )
                     }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.AlertDialog
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import wang.harlon.chatbase.host.PaywallSource
 import wang.harlon.chatbase.host.chatHost
@@ -68,6 +71,10 @@ import wang.harlon.chatbase.resources.Res
 import wang.harlon.chatbase.resources.chat_list_separator
 import wang.harlon.chatbase.resources.chat_model_cap_images
 import wang.harlon.chatbase.resources.chat_model_cap_search
+import wang.harlon.chatbase.resources.chat_model_cost_high
+import wang.harlon.chatbase.resources.chat_model_cost_included
+import wang.harlon.chatbase.resources.chat_model_cost_low
+import wang.harlon.chatbase.resources.chat_model_cost_medium
 import wang.harlon.chatbase.resources.chat_model_meta_separator
 import wang.harlon.chatbase.resources.chat_model_picker_title
 import wang.harlon.chatbase.resources.chat_model_provider
@@ -252,6 +259,7 @@ private fun ModelPickerContent(
                     shape = SettingsDefaults.groupItemShape(index, group.size),
                     selected = model.id == current.id,
                     locked = model.proOnly && !isPro,
+                    isPro = isPro,
                     onClick = { if (model.proOnly && !isPro) onLockedClick(model) else onSelect(model) },
                 )
             }
@@ -282,6 +290,7 @@ private fun ModelRow(
     shape: Shape,
     selected: Boolean,
     locked: Boolean,
+    isPro: Boolean,
     onClick: () -> Unit,
 ) {
     val containerColor = if (selected) {
@@ -309,7 +318,7 @@ private fun ModelRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ModelCapsLine(model)
+                ModelCapsLine(model, isPro)
             }
             Spacer(Modifier.width(8.dp))
             when {
@@ -329,17 +338,20 @@ private fun ModelRow(
     }
 }
 
-/** 副行：只列支持的能力位，「·」分隔；不支持的不出现，全空则不占行。 */
+/** 副行：只列支持的能力位与消耗等级，「·」分隔；不支持的不出现，全空则不占行。 */
 @Composable
-private fun ModelCapsLine(model: ChatModelOption) {
+private fun ModelCapsLine(model: ChatModelOption, isPro: Boolean) {
     val parts = mutableListOf<@Composable () -> Unit>()
     if (model.caps.images) parts += { MetaCapability(Icons.Outlined.Image, stringResource(Res.string.chat_model_cap_images)) }
     if (model.caps.search) parts += { MetaCapability(Icons.Outlined.TravelExplore, stringResource(Res.string.chat_model_cap_search)) }
+    costLevelLabel(model.costLevel, isPro)?.let { label ->
+        parts += { MetaCapability(Icons.Outlined.Bolt, stringResource(label)) }
+    }
     if (parts.isEmpty()) return
     Spacer(Modifier.height(4.dp))
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
         ProvideTextStyle(MaterialTheme.typography.bodySmall) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
                 parts.forEachIndexed { index, part ->
                     if (index > 0) Text(stringResource(Res.string.chat_model_meta_separator))
                     part()
@@ -347,6 +359,15 @@ private fun ModelCapsLine(model: ChatModelOption) {
             }
         }
     }
+}
+
+/** 「包含在订阅内」只对 Pro 说：免费用户用默认模型受每日额度限制，没有订阅可言。不认识的等级不展示。 */
+internal fun costLevelLabel(costLevel: Int?, isPro: Boolean): StringResource? = when (costLevel) {
+    0 -> if (isPro) Res.string.chat_model_cost_included else null
+    1 -> Res.string.chat_model_cost_low
+    2 -> Res.string.chat_model_cost_medium
+    3 -> Res.string.chat_model_cost_high
+    else -> null
 }
 
 @Composable

@@ -79,6 +79,19 @@ ChatScreen(
 
 不接任何后端也能跑的最小宿主见 [`sample/`](sample/src/main/kotlin/wang/harlon/chatbase/sample/DemoChatHost.kt)。
 
+## 额度面板与 Pro 月度额度
+
+`ChatQuotaPanel()` 可以嵌进账户页或设置页，自己拉数据，标题与外框由宿主画。宿主想自己管加载时，用 `ChatApi.fetchQuota()` 配 `ChatQuotaPanel(quota)`。
+
+服务端启用月度额度（chatbase 0.4.0+ 的 `allowance`）后，SDK 会自动：
+
+- 面板改为只展示月度额度与恢复日期
+- 模型选择器标出每个模型的消耗等级
+- 剩余不多于 20% 时在输入框上方提示一次
+- 用完后显示恢复日期与「用默认模型继续」按钮
+
+要做到每期只提示一次，宿主需持久化 `ChatHost.allowanceNoticedPeriod()` / `markAllowanceNoticed()`；不实现则每次启动至多提示一次。`onAiEvent` 会多收到 `ChatAiEvent.AllowanceNotice`，对事件写了穷尽 `when` 的宿主需补这个分支。
+
 ## 线上协议
 
 与服务端一起维护：[chatbase `docs/chat-protocol.md`](https://github.com/HarlonWang/chatbase/blob/main/docs/chat-protocol.md)。端点相对 `ChatHost.apiBaseUrl`。

@@ -22,19 +22,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import wang.harlon.chatbase.core.epochMillis
+import wang.harlon.chatbase.engine.ChatApi
 import wang.harlon.chatbase.engine.ChatEngine
 import wang.harlon.chatbase.engine.ChatException
 import wang.harlon.chatbase.engine.VoiceTranscriber
 import wang.harlon.chatbase.host.ChatAiEvent
 import wang.harlon.chatbase.host.ChatAiOutcome
+import wang.harlon.chatbase.host.ChatAllowanceStep
 import wang.harlon.chatbase.host.ChatVoiceOutcome
 import wang.harlon.chatbase.host.chatHost
+import wang.harlon.chatbase.model.ChatAllowance
 import wang.harlon.chatbase.model.ChatError
 import wang.harlon.chatbase.model.ChatErrorCategory
 import wang.harlon.chatbase.model.ChatMessage
 import wang.harlon.chatbase.model.ChatModelCaps
 import wang.harlon.chatbase.model.ChatModelsProvider
 import wang.harlon.chatbase.model.ChatModelsResponse
+import wang.harlon.chatbase.model.ChatQuota
 import wang.harlon.chatbase.model.ChatUiState
 import wang.harlon.chatbase.model.Role
 import wang.harlon.chatbase.model.effectiveChatModelCaps
@@ -72,6 +76,7 @@ enum class VoiceNotice { EMPTY, FAILED, PRO_REQUIRED }
  * @param store 持久化层；默认内存实现（Demo/预览），正式宿主注入 Room 实现
  * @param selectedModelId 应答模型记录用（展示「哪个模型答的」）；默认读全局设置的用户选择
  * @param transcriber 语音转写；null 时语音入口不可用（Demo）
+ * @param loadQuota 查额度，只用于「月度额度快用完」的提示
  */
 class ChatViewModel(
     private val engine: ChatEngine,
@@ -94,6 +99,9 @@ class ChatViewModel(
             )?.id
         }.getOrNull()
     },
+    loadQuota: suspend () -> ChatQuota = { ChatApi.fetchQuota() },
+    private val allowanceNotifier: AllowanceNotifier = AllowanceNotifier(loadQuota),
+    private val followServerDefault: () -> Unit = { chatHost.followServerDefault() },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState(messages = initialMessages))
@@ -102,6 +110,11 @@ class ChatViewModel(
     // 可选模型目录 + 服务端默认（驱动模型选择器）。拉取失败保持空目录 → 选择器隐藏、请求不带 model。
     private val _catalog = MutableStateFlow(ChatModelsResponse())
     val catalog: StateFlow<ChatModelsResponse> = _catalog.asStateFlow()
+
+    /** 「月度额度快用完」的待展示提示，每期至多出现一次 */
+    val allowanceNotice: StateFlow<ChatAllowance?> = allowanceNotifier.notice
+
+    fun dismissAllowanceNotice() = allowanceNotifier.dismiss()
 
     /** 会话列表（抽屉数据源） */
     val threads: StateFlow<List<ThreadSummary>> =
@@ -168,6 +181,7 @@ class ChatViewModel(
                 if (!pro) {
                     _searchEnabled.value = false
                     _imageGenerationEnabled.value = false
+                    allowanceNotifier.reset()
                 }
             }
         }
@@ -297,13 +311,17 @@ class ChatViewModel(
 
     /** 对可重试的失败消息重试：移除该错误条，重打一次请求。
      *  quota_device 例外放行：触顶之后完成登录（或次日额度恢复），重发即可继续。 */
-    fun retry(message: ChatMessage) {
+    fun retry(message: ChatMessage) = retry(message, beforeResend = {})
+
+    /** [beforeResend] 只在确定会重发时执行，且与重发同在一次持锁内。 */
+    private fun retry(message: ChatMessage, beforeResend: () -> Unit) {
         val error = message.error ?: return
         if (!error.category.retryable && error.code != ChatError.CODE_QUOTA_DEVICE) return
         locked {
             // 错误条仍须在场（防连点与过期引用）；转写在途同样不放行，理由见 enqueueChat
             if (_uiState.value.isBusy || _uiState.value.messages.none { it.id == message.id }) return@locked
             val threadId = _currentThreadId.value ?: return@locked
+            beforeResend()
             store.deleteMessage(message.id)
             removeVisible(message.id)
             // 重试必然重打一次请求，要补 ai_requested——不补则终局的 ai_completed 落单，
@@ -312,6 +330,26 @@ class ChatViewModel(
             trackChatSend(from = "retry", imageCount = resent?.images?.size ?: 0)
             _uiState.update { it.copy(isSending = true) }
             startStream(threadId, _searchEnabled.value, _imageGenerationEnabled.value)
+        }
+    }
+
+    /**
+     * 月度额度用完后，换回默认模型重发这条。联网搜索与生图不论用哪个模型都计入月度额度，
+     * 所以一并关掉，否则重发仍会被拦。
+     */
+    fun continueWithDefaultModel(message: ChatMessage) {
+        if (message.error?.isAllowanceExhausted != true) return
+        retry(message) {
+            track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.SWITCHED_TO_DEFAULT))
+            followServerDefault()
+            _searchEnabled.value = false
+            _imageGenerationEnabled.value = false
+        }
+    }
+
+    private fun checkAllowance() {
+        viewModelScope.launch {
+            if (allowanceNotifier.check()) track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.LOW))
         }
     }
 
@@ -406,11 +444,17 @@ class ChatViewModel(
                         durationMs = epochMillis() - startedAt,
                     ),
                 )
+                checkAllowance()
             },
             onFailure = { e ->
                 val error = (e as? ChatException)?.error
                     ?: ChatError(ChatErrorCategory.UNKNOWN, detail = e.toString())
                 track(failureEvent(error, epochMillis() - startedAt))
+                if (error.isAllowanceExhausted) {
+                    // 用完的卡片已经说清楚了，「快用完」的提示不该还挂着
+                    allowanceNotifier.dismiss()
+                    track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.EXHAUSTED))
+                }
                 // 已渲染部分丢弃，整条重试（中途断流语义）
                 replacePlaceholder(store.appendErrorMessage(threadId, error))
             },

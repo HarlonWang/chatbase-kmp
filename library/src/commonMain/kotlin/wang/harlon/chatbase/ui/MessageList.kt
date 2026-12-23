@@ -27,6 +27,7 @@ fun MessageList(
     onRetry: (ChatMessage) -> Unit,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
+    onContinueWithDefault: ((ChatMessage) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
 
@@ -56,6 +57,7 @@ fun MessageList(
             MessageItem(
                 message = message,
                 onRetry = { onRetry(message) },
+                onContinueWithDefault = onContinueWithDefault?.let { { it(message) } },
                 onOpenViewer = onOpenViewer,
             )
         }

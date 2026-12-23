@@ -33,6 +33,16 @@ class ChatErrorsTest {
     }
 
     @Test
+    fun allowance_scope_and_reset_time_reach_the_card() {
+        val e = ChatErrors.forStatus(429, "quota_device", null, "pro", "allowance", "2027-01-23T07:03:00.000Z")
+        assertTrue(e.isAllowanceExhausted)
+        assertEquals("2027-01-23T07:03:00.000Z", e.resetAt)
+        assertFalse(ChatErrors.forStatus(429, "quota_device", null, "pro").isAllowanceExhausted)
+        assertFalse(ChatErrors.forStatus(429, "quota_device", null, "pro", "weekly").isAllowanceExhausted)
+        assertFalse(ChatErrors.forStatus(429, "quota_global", null, "pro", "allowance").isAllowanceExhausted)
+    }
+
+    @Test
     fun tier_defaults_to_null_when_absent() {
         assertEquals(null, ChatErrors.forStatus(429, "quota_device", null).tier)
     }

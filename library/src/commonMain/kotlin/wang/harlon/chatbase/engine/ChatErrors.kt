@@ -20,15 +20,24 @@ object ChatErrors {
      * @param code 服务端机器可读错误码（可空），透传给 UI 选具体文案
      * @param bodyError 服务端 error 文案（用于 detail）
      * @param tier 429 响应体的配额档位（可空），透传给 UI 选触顶卡片形态
+     * @param scope 429 触顶的是哪份额度（可空），同上
+     * @param resetAt 那份额度何时恢复（可空），同上
      */
-    fun forStatus(status: Int, code: String?, bodyError: String?, tier: String? = null): ChatError {
+    fun forStatus(
+        status: Int,
+        code: String?,
+        bodyError: String?,
+        tier: String? = null,
+        scope: String? = null,
+        resetAt: String? = null,
+    ): ChatError {
         val category = when {
             status == 429 -> ChatErrorCategory.QUOTA
             status in 500..599 -> ChatErrorCategory.SERVER
             status in 400..499 -> ChatErrorCategory.BAD_REQUEST
             else -> ChatErrorCategory.UNKNOWN
         }
-        return ChatError(category, code = code, httpStatus = status, detail = bodyError, tier = tier)
+        return ChatError(category, code = code, httpStatus = status, detail = bodyError, tier = tier, scope = scope, resetAt = resetAt)
     }
 
     /**

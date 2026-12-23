@@ -23,6 +23,8 @@ enum class ChatErrorCategory(val retryable: Boolean) {
  * @param tier 429 触顶时的配额档位（`anonymous`/`user`），驱动触顶卡片形态（登录 CTA vs waitlist CTA）
  * @param authDegraded 发请求时 app 自认已登录、服务端却按匿名档处理（token 缺失或被拒后静默降级）。
  *   驱动触顶卡片给「登录态未生效」的如实提示，而非「登录后已解锁、重发即可」的误导循环。
+ * @param scope `quota_device` 的细分：[SCOPE_ALLOWANCE] 为 Pro 月度额度用完；缺失或不认识的值按每日额度处理
+ * @param resetAt 触顶的那份额度何时恢复（ISO-8601），服务端没给则为空
  */
 data class ChatError(
     val category: ChatErrorCategory,
@@ -31,7 +33,12 @@ data class ChatError(
     val detail: String? = null,
     val tier: String? = null,
     val authDegraded: Boolean = false,
+    val scope: String? = null,
+    val resetAt: String? = null,
 ) {
+    /** Pro 月度额度用完：默认模型的普通对话不受影响，仍可继续 */
+    val isAllowanceExhausted: Boolean get() = code == CODE_QUOTA_DEVICE && scope == SCOPE_ALLOWANCE
+
     companion object {
         /** 服务端 429 响应 tier 字段的取值，与 Worker 端 chat.js 保持一致 */
         const val TIER_ANONYMOUS = "anonymous"
@@ -40,6 +47,7 @@ data class ChatError(
 
         /** 个人配额触顶的机器码（服务端 chat.js quotaError）；重试放行与专属卡片选择都以它为判据 */
         const val CODE_QUOTA_DEVICE = "quota_device"
+        const val SCOPE_ALLOWANCE = "allowance"
         const val CODE_VOICE_REQUIRES_PRO = "voice_requires_pro"
         const val CODE_SEARCH_REQUIRES_PRO = "search_requires_pro"
         const val CODE_IMAGE_GENERATION_REQUIRES_PRO = "image_generation_requires_pro"

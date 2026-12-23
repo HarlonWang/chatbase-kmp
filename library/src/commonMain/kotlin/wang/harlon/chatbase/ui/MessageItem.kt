@@ -77,6 +77,7 @@ import wang.harlon.chatbase.model.Role
  * 双击文字进全屏放大查看（放大页内可长按选择复制）；助手出错时展示错误与重试按钮。
  *
  * @param onOpenViewer 请求打开全屏查看器（文字放大 / 图片），由 ChatScreen 根部渲染
+ * @param onContinueWithDefault Pro 月度额度用完后「用默认模型继续」；不传则只说明何时恢复，不给按钮
  */
 @Composable
 fun MessageItem(
@@ -84,10 +85,11 @@ fun MessageItem(
     onRetry: () -> Unit,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
+    onContinueWithDefault: (() -> Unit)? = null,
 ) {
     when (message.role) {
         Role.USER -> UserMessage(message, onOpenViewer, modifier)
-        Role.ASSISTANT -> AssistantMessage(message, onRetry, onOpenViewer, modifier)
+        Role.ASSISTANT -> AssistantMessage(message, onRetry, onContinueWithDefault, onOpenViewer, modifier)
     }
 }
 
@@ -181,6 +183,7 @@ private fun UserImageThumb(path: String, onClick: () -> Unit, modifier: Modifier
 private fun AssistantMessage(
     message: ChatMessage,
     onRetry: () -> Unit,
+    onContinueWithDefault: (() -> Unit)?,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -232,7 +235,7 @@ private fun AssistantMessage(
             }
         } else if (error.code == ChatError.CODE_QUOTA_DEVICE) {
             // 个人配额触顶走专属卡片（登录 CTA / 纯提示），全局熔断仍走普通错误文案
-            QuotaLimitCard(error = error, onRetry = onRetry)
+            QuotaLimitCard(error = error, onRetry = onRetry, onContinueWithDefault = onContinueWithDefault)
         } else {
             Text(
                 text = stringResource(errorMessageRes(error)),

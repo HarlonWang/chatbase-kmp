@@ -182,16 +182,20 @@ class RoomChatStore(
         val detail: String? = null,
         val tier: String? = null,
         val authDegraded: Boolean = false,
+        val scope: String? = null,
+        val resetAt: String? = null,
     ) {
         fun toError() = ChatError(
             category = runCatching { ChatErrorCategory.valueOf(category) }.getOrDefault(ChatErrorCategory.UNKNOWN),
             code = code, httpStatus = httpStatus, detail = detail, tier = tier, authDegraded = authDegraded,
+            scope = scope, resetAt = resetAt,
         )
 
         companion object {
             fun from(e: ChatError) = StoredError(
                 category = e.category.name, code = e.code, httpStatus = e.httpStatus,
                 detail = e.detail, tier = e.tier, authDegraded = e.authDegraded,
+                scope = e.scope, resetAt = e.resetAt,
             )
         }
     }

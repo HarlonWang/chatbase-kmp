@@ -21,6 +21,23 @@
     <string name="chat_quota_login_cta">登录解锁更多额度</string>
     <string name="chat_quota_user_exceeded">今日额度已用完，明天自动恢复。</string>
     <string name="chat_quota_pro_exceeded">今天聊得有点多，稍后再来～</string>
+    <!-- Pro 月度额度 -->
+    <string name="chat_allowance_exhausted">本期 Pro 额度已用完，默认模型仍可继续使用。</string>
+    <string name="chat_allowance_continue_default">用默认模型继续</string>
+    <string name="chat_allowance_renewed">Pro 额度已恢复，重新发送即可继续。</string>
+    <string name="chat_allowance_resets_on">%1$s恢复</string>
+    <string name="chat_allowance_low">本期 Pro 额度还剩 %1$s</string>
+    <string name="chat_allowance_low_dismiss">关闭提示</string>
+    <!-- 额度面板 -->
+    <string name="chat_panel_allowance_used">本期 Pro 额度已用 %1$s</string>
+    <string name="chat_panel_allowance_exhausted">本期 Pro 额度已用完</string>
+    <string name="chat_panel_daily_used">今日额度已用 %1$s</string>
+    <string name="chat_panel_daily_exhausted">今日额度已用完</string>
+    <string name="chat_panel_resets_in_hours">约 %1$s 小时后恢复</string>
+    <string name="chat_panel_resets_soon">即将恢复</string>
+    <string name="chat_panel_error">额度加载失败</string>
+    <!-- 参数：1 月份数字，2 日，3 英文月份缩写 -->
+    <string name="chat_month_day">%1$s月%2$s日</string>
     <string name="chat_model_unlock_title">Pro 专属模型</string>
     <string name="chat_model_unlock_message">「%1$s」目前仅对 Pro 开放，可继续使用默认模型。</string>
     <string name="chat_model_unlock_dismiss">知道了</string>
@@ -28,6 +45,10 @@
     <string name="chat_model_picker_title">选择模型</string>
     <string name="chat_model_cap_images">识图</string>
     <string name="chat_model_cap_search">联网</string>
+    <string name="chat_model_cost_included">包含在订阅内</string>
+    <string name="chat_model_cost_low">消耗较低</string>
+    <string name="chat_model_cost_medium">消耗中等</string>
+    <string name="chat_model_cost_high">消耗较高</string>
     <string name="chat_model_meta_separator"> · </string>
     <string name="chat_model_provider">模型由 %1$s 的 API 提供</string>
     <string name="chat_cap_unsupported">当前模型不支持</string>
