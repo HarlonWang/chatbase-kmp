@@ -84,9 +84,6 @@ class ChatViewModel(
     private val store: ChatStore = InMemoryChatStore(),
     private val transcriber: VoiceTranscriber? = null,
     private val loadModels: suspend () -> ChatModelsResponse = { ChatModelsProvider.get() },
-    loadQuota: suspend () -> ChatQuota = { ChatApi.fetchQuota() },
-    private val allowanceNotifier: AllowanceNotifier = AllowanceNotifier(loadQuota),
-    private val followServerDefault: () -> Unit = { chatHost.followServerDefault() },
     private val track: (ChatAiEvent) -> Unit = { chatHost.onAiEvent(it) },
     // 「手选 id × 是否 Pro」流，驱动能力位；懒取宿主，无宿主（单测）时静默为空流
     private val modelSelection: () -> Flow<Pair<String, Boolean>> = {
@@ -102,6 +99,9 @@ class ChatViewModel(
             )?.id
         }.getOrNull()
     },
+    loadQuota: suspend () -> ChatQuota = { ChatApi.fetchQuota() },
+    private val allowanceNotifier: AllowanceNotifier = AllowanceNotifier(loadQuota),
+    private val followServerDefault: () -> Unit = { chatHost.followServerDefault() },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState(messages = initialMessages))
@@ -181,6 +181,7 @@ class ChatViewModel(
                 if (!pro) {
                     _searchEnabled.value = false
                     _imageGenerationEnabled.value = false
+                    allowanceNotifier.reset()
                 }
             }
         }
@@ -310,13 +311,17 @@ class ChatViewModel(
 
     /** 对可重试的失败消息重试：移除该错误条，重打一次请求。
      *  quota_device 例外放行：触顶之后完成登录（或次日额度恢复），重发即可继续。 */
-    fun retry(message: ChatMessage) {
+    fun retry(message: ChatMessage) = retry(message, beforeResend = {})
+
+    /** [beforeResend] 只在确定会重发时执行，且与重发同在一次持锁内。 */
+    private fun retry(message: ChatMessage, beforeResend: () -> Unit) {
         val error = message.error ?: return
         if (!error.category.retryable && error.code != ChatError.CODE_QUOTA_DEVICE) return
         locked {
             // 错误条仍须在场（防连点与过期引用）；转写在途同样不放行，理由见 enqueueChat
             if (_uiState.value.isBusy || _uiState.value.messages.none { it.id == message.id }) return@locked
             val threadId = _currentThreadId.value ?: return@locked
+            beforeResend()
             store.deleteMessage(message.id)
             removeVisible(message.id)
             // 重试必然重打一次请求，要补 ai_requested——不补则终局的 ai_completed 落单，
@@ -333,12 +338,13 @@ class ChatViewModel(
      * 所以一并关掉，否则重发仍会被拦。
      */
     fun continueWithDefaultModel(message: ChatMessage) {
-        if (message.error?.isAllowanceExhausted != true || _uiState.value.isBusy) return
-        track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.SWITCHED_TO_DEFAULT))
-        followServerDefault()
-        _searchEnabled.value = false
-        _imageGenerationEnabled.value = false
-        retry(message)
+        if (message.error?.isAllowanceExhausted != true) return
+        retry(message) {
+            track(ChatAiEvent.AllowanceNotice(ChatAllowanceStep.SWITCHED_TO_DEFAULT))
+            followServerDefault()
+            _searchEnabled.value = false
+            _imageGenerationEnabled.value = false
+        }
     }
 
     private fun checkAllowance() {

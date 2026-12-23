@@ -10,9 +10,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
 import wang.harlon.chatbase.core.epochMillis
 import wang.harlon.chatbase.host.PaywallSource
@@ -50,7 +53,7 @@ import wang.harlon.chatbase.model.parseInstant
 internal fun QuotaLimitCard(
     error: ChatError,
     onRetry: () -> Unit,
-    onContinueWithDefault: () -> Unit,
+    onContinueWithDefault: (() -> Unit)?,
 ) {
     val loggedIn by chatHost.isLoggedIn.collectAsState(chatHost.isLoggedInNow())
     val isProTier = error.tier == ChatError.TIER_PRO
@@ -98,9 +101,14 @@ internal fun QuotaLimitCard(
 
 /** 错误行会落库：过了恢复时间再回看这条，就不该还说「已用完」，改为可直接重发。 */
 @Composable
-private fun AllowanceExhausted(error: ChatError, onRetry: () -> Unit, onContinueWithDefault: () -> Unit) {
-    val resetAt = remember(error.resetAt) { parseInstant(error.resetAt) }
-    if (resetAt != null && resetAt.toEpochMilliseconds() <= epochMillis()) {
+private fun AllowanceExhausted(error: ChatError, onRetry: () -> Unit, onContinueWithDefault: (() -> Unit)?) {
+    val resetAt = remember(error.resetAt) { parseInstant(error.resetAt)?.toEpochMilliseconds() ?: Long.MAX_VALUE }
+    // 页面停在这里等到恢复时刻，也要自己变过来
+    val renewed by produceState(resetAt <= epochMillis(), resetAt) {
+        while (resetAt > epochMillis()) delay(1.minutes)
+        value = true
+    }
+    if (renewed) {
         QuotaText(Res.string.chat_allowance_renewed)
         TextButton(onClick = onRetry) {
             Text(stringResource(Res.string.chat_retry))
@@ -115,8 +123,10 @@ private fun AllowanceExhausted(error: ChatError, onRetry: () -> Unit, onContinue
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    FilledTonalButton(onClick = onContinueWithDefault) {
-        Text(stringResource(Res.string.chat_allowance_continue_default))
+    if (onContinueWithDefault != null) {
+        FilledTonalButton(onClick = onContinueWithDefault) {
+            Text(stringResource(Res.string.chat_allowance_continue_default))
+        }
     }
 }
 

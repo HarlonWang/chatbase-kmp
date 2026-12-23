@@ -325,11 +325,14 @@ class ChatApi(
             if (!response.status.isSuccess()) throw toChatException(response, sentAsLoggedIn = false)
             return response.body<ChatQuota>()
         } catch (e: ChatException) {
+            logFailure("quota", e.error)
             throw e
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            throw ChatException(ChatErrors.forThrowable(e))
+            val error = ChatErrors.forThrowable(e)
+            logFailure("quota", error)
+            throw ChatException(error)
         }
     }
 

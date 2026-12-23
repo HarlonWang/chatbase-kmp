@@ -77,14 +77,15 @@ import wang.harlon.chatbase.model.Role
  * 双击文字进全屏放大查看（放大页内可长按选择复制）；助手出错时展示错误与重试按钮。
  *
  * @param onOpenViewer 请求打开全屏查看器（文字放大 / 图片），由 ChatScreen 根部渲染
+ * @param onContinueWithDefault Pro 月度额度用完后「用默认模型继续」；不传则只说明何时恢复，不给按钮
  */
 @Composable
 fun MessageItem(
     message: ChatMessage,
     onRetry: () -> Unit,
-    onContinueWithDefault: () -> Unit,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
+    onContinueWithDefault: (() -> Unit)? = null,
 ) {
     when (message.role) {
         Role.USER -> UserMessage(message, onOpenViewer, modifier)
@@ -182,7 +183,7 @@ private fun UserImageThumb(path: String, onClick: () -> Unit, modifier: Modifier
 private fun AssistantMessage(
     message: ChatMessage,
     onRetry: () -> Unit,
-    onContinueWithDefault: () -> Unit,
+    onContinueWithDefault: (() -> Unit)?,
     onOpenViewer: (ChatViewer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -287,7 +288,6 @@ private fun MessageItemPreview() {
             MessageItem(
                 ChatMessage(1, Role.USER, "帮我用 Kotlin 写一个快速排序"),
                 onRetry = {},
-                onContinueWithDefault = {},
                 onOpenViewer = {},
             )
             MessageItem(
@@ -301,7 +301,6 @@ private fun MessageItemPreview() {
                         "- 平均时间复杂度 `O(n log n)`\n- 最坏 `O(n²)`",
                 ),
                 onRetry = {},
-                onContinueWithDefault = {},
                 onOpenViewer = {},
             )
         }
