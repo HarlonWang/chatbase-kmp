@@ -82,6 +82,7 @@ import wang.harlon.chatbase.resources.Res
 import wang.harlon.chatbase.resources.chat_attach
 import wang.harlon.chatbase.resources.chat_attach_album
 import wang.harlon.chatbase.resources.chat_attach_camera
+import wang.harlon.chatbase.resources.chat_attach_limit_reached
 import wang.harlon.chatbase.resources.chat_cap_unsupported
 import wang.harlon.chatbase.resources.chat_image_login_confirm
 import wang.harlon.chatbase.resources.chat_image_login_dismiss
@@ -333,6 +334,14 @@ fun ChatInputBar(
                                 },
                             )
                         }
+                        val unsupported = stringResource(Res.string.chat_cap_unsupported)
+                        // 满额时两个图片入口都要拦在点击之前：拍完、选完才丢弃，用户看不到任何结果；
+                        // iOS 相册的 selectionLimit = 0 还表示不限张数
+                        val imagesDisabledReason = when {
+                            !caps.images -> unsupported
+                            remaining <= 0 -> stringResource(Res.string.chat_attach_limit_reached, maxImages)
+                            else -> null
+                        }
                         ChatDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
@@ -340,7 +349,7 @@ fun ChatInputBar(
                             // 能力开关：联网搜索（勾选态 = 已开启；EchoFlow 的「菜单开启 + chip 回显」范式）
                             // Pro 闸同生图：弹窗由点击触发，不置灰，保留转化触点
                             DropdownMenuItem(
-                                text = { MenuLabel(stringResource(Res.string.chat_web_search), enabled = caps.search) },
+                                text = { MenuLabel(stringResource(Res.string.chat_web_search), disabledReason = unsupported.takeUnless { caps.search }) },
                                 leadingIcon = { Icon(Icons.Outlined.TravelExplore, contentDescription = null) },
                                 trailingIcon = {
                                     if (caps.search && searchActive) Icon(Icons.Filled.Check, contentDescription = null)
@@ -358,7 +367,7 @@ fun ChatInputBar(
                             // 生图：Pro 闸在这里（弹窗由点击触发，不拦截）；模型不支持则置灰
                             DropdownMenuItem(
                                 text = {
-                                    MenuLabel(stringResource(Res.string.chat_image_generation), enabled = caps.imageGeneration)
+                                    MenuLabel(stringResource(Res.string.chat_image_generation), disabledReason = unsupported.takeUnless { caps.imageGeneration })
                                 },
                                 leadingIcon = { Icon(Icons.Outlined.Brush, contentDescription = null) },
                                 trailingIcon = {
@@ -375,9 +384,9 @@ fun ChatInputBar(
                                 },
                             )
                             if (chatHost.canSignIn && picker.canCapture) DropdownMenuItem(
-                                text = { MenuLabel(stringResource(Res.string.chat_attach_camera), enabled = caps.images) },
+                                text = { MenuLabel(stringResource(Res.string.chat_attach_camera), disabledReason = imagesDisabledReason) },
                                 leadingIcon = { Icon(Icons.Outlined.PhotoCamera, contentDescription = null) },
-                                enabled = caps.images,
+                                enabled = imagesDisabledReason == null,
                                 onClick = {
                                     menuExpanded = false
                                     if (!loggedIn) {
@@ -388,9 +397,9 @@ fun ChatInputBar(
                                 },
                             )
                             if (chatHost.canSignIn) DropdownMenuItem(
-                                text = { MenuLabel(stringResource(Res.string.chat_attach_album), enabled = caps.images) },
+                                text = { MenuLabel(stringResource(Res.string.chat_attach_album), disabledReason = imagesDisabledReason) },
                                 leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
-                                enabled = caps.images,
+                                enabled = imagesDisabledReason == null,
                                 onClick = {
                                     menuExpanded = false
                                     if (!loggedIn) {
@@ -659,14 +668,14 @@ private fun ChatInputBarPreview() {
     }
 }
 
-/** 菜单项标签；禁用时在标签下方补一行「当前模型不支持」，不占标签的横向空间 */
+/** 菜单项标签；[disabledReason] 非空表示已禁用，在标签下方补一行原因，不占标签的横向空间 */
 @Composable
-private fun MenuLabel(label: String, enabled: Boolean) {
+private fun MenuLabel(label: String, disabledReason: String?) {
     Column {
         Text(label)
-        if (!enabled) {
+        if (disabledReason != null) {
             Text(
-                text = stringResource(Res.string.chat_cap_unsupported),
+                text = disabledReason,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -55,6 +55,7 @@
          "Built with ChatGPT" 之类说法；改文案前先核对 openai.com/brand -->
     <string name="chat_model_provider">Models provided via %1$s APIs</string>
     <string name="chat_cap_unsupported">Not supported by this model</string>
+    <string name="chat_attach_limit_reached">Up to %1$d images per message</string>
     <string name="chat_list_separator">, </string>
     <string name="chat_quota_unlocked">More quota unlocked — resend to continue.</string>
     <string name="chat_quota_auth_degraded">Signed in, but this request was treated as signed out — check your network and retry, or sign out and sign in again.</string>
