@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -21,6 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -35,9 +37,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+
+private val QUOTE_BAR_WIDTH = 3.dp
 
 /**
  * 将 Markdown 源串解析并以原生 Compose 渲染。
@@ -119,12 +124,18 @@ private fun BlockNode(block: MdBlock, textStyle: TextStyle, onImageClick: (Strin
         is MdBlock.OrderedList ->
             ListBlock(block.items, textStyle, ordered = true, start = block.start, onImageClick = onImageClick)
 
-        is MdBlock.Quote -> Row {
-            HorizontalDivider(
-                modifier = Modifier.width(3.dp).padding(end = 8.dp),
-                color = colors.outline,
-            )
-            Column { MarkdownBlocks(block.blocks, textStyle, onImageClick) }
+        is MdBlock.Quote -> {
+            val barColor = colors.outline
+            // 竖条画在内容背后而不是并排放一个等高组件：等高要靠固有高度测量，引用里的公式、表格不一定支持
+            Column(
+                Modifier
+                    .drawBehind {
+                        val barWidth = QUOTE_BAR_WIDTH.toPx()
+                        val x = if (layoutDirection == LayoutDirection.Rtl) size.width - barWidth else 0f
+                        drawRect(barColor, topLeft = Offset(x, 0f), size = Size(barWidth, size.height))
+                    }
+                    .padding(start = QUOTE_BAR_WIDTH + 8.dp),
+            ) { MarkdownBlocks(block.blocks, textStyle, onImageClick) }
         }
 
         is MdBlock.ThematicBreak -> HorizontalDivider(Modifier.padding(vertical = 4.dp))
