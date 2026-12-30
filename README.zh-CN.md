@@ -77,6 +77,8 @@ ChatScreen(
 )
 ```
 
+点击建议会直接发送它的 prompt。需要用户先给材料（一段文字、一个主题）的动作，传 `autoSend = false`：prompt 只填进输入框，由用户补完再发送。
+
 不接任何后端也能跑的最小宿主见 [`sample/`](sample/src/main/kotlin/wang/harlon/chatbase/sample/DemoChatHost.kt)。
 
 ## 额度面板与 Pro 月度额度

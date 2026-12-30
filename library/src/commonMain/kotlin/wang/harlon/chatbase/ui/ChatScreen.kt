@@ -56,8 +56,19 @@ import wang.harlon.chatbase.resources.chat_voice_failed
 import wang.harlon.chatbase.store.InMemoryChatStore
 import wang.harlon.chatbase.store.rememberDefaultChatStore
 
-/** 空会话欢迎态的建议动作：点击即以 [prompt] 发送一条普通消息（宿主注入） */
-data class ChatSuggestion(val label: String, val prompt: String)
+/**
+ * 空会话欢迎态的建议动作（宿主注入）。
+ *
+ * @param autoSend true：点击即以 [prompt] 发送一条普通消息。false：只把 [prompt] 填进输入框、光标停在末尾，
+ *   等用户补完自己发送，用于「需要用户先给材料」的动作；输入框里已有的文字保留在 [prompt] 之后
+ */
+data class ChatSuggestion(val label: String, val prompt: String, val autoSend: Boolean = true)
+
+/** 把 [prompt] 放到 [input] 前面；[input] 以 [prompts] 之一开头（刚点过别的建议）时替换掉那段，不叠加。 */
+internal fun draftFor(prompt: String, input: String, prompts: List<String>): String {
+    val previous = prompts.filter { it.isNotEmpty() && input.startsWith(it) }.maxByOrNull { it.length }
+    return prompt + input.removePrefix(previous.orEmpty())
+}
 
 /**
  * 全屏聊天页。单 ViewModel（key 固定）+ 会话抽屉：VM 挂 Activity 作用域，
@@ -183,6 +194,7 @@ fun ChatScreen(
                     val imageGenerationActive by viewModel.imageGenerationEnabled.collectAsState()
                     val caps by viewModel.currentCaps.collectAsState()
                     val allowanceNotice by viewModel.allowanceNotice.collectAsState()
+                    var draft by remember { mutableStateOf<ChatInputDraft?>(null) }
                     Column {
                         allowanceNotice?.let {
                             AllowanceNoticeBar(
@@ -202,7 +214,17 @@ fun ChatScreen(
                             ) {
                                 suggestions.forEach { suggestion ->
                                     OutlinedButton(
-                                        onClick = { viewModel.sendText(suggestion.prompt) },
+                                        onClick = {
+                                            if (suggestion.autoSend) {
+                                                viewModel.sendText(suggestion.prompt)
+                                            } else {
+                                                val prompts = suggestions.filterNot { it.autoSend }.map { it.prompt }
+                                                // 直接取 VM 的最新值：state 要等重组才更新，打完字立刻点会盖掉最后几个字
+                                                val text = draftFor(suggestion.prompt, viewModel.uiState.value.input, prompts)
+                                                viewModel.updateInput(text)
+                                                draft = ChatInputDraft(text)
+                                            }
+                                        },
                                         enabled = !state.isBusy,
                                     ) {
                                         Text(suggestion.label)
@@ -237,6 +259,7 @@ fun ChatScreen(
                             voiceMaxDurationMs = chatHost.voiceMaxDurationMs(),
                             onVoiceRecorded = viewModel::sendVoice,
                             onVoiceOutcome = viewModel::reportVoiceOutcome,
+                            draft = draft,
                         )
                     }
                 },

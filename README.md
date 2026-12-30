@@ -77,6 +77,8 @@ ChatScreen(
 )
 ```
 
+Tapping a suggestion sends its prompt. For actions that need something from the user first (their text, a topic), pass `autoSend = false`: the prompt goes into the input box and the user finishes and sends it.
+
 A minimal host that runs without any backend is in [`sample/`](sample/src/main/kotlin/wang/harlon/chatbase/sample/DemoChatHost.kt).
 
 ## Quota panel and Pro monthly allowance
