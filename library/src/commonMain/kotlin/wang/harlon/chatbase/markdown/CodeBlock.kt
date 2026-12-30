@@ -112,14 +112,18 @@ private val LANGUAGE_ALIASES = mapOf(
     "cs" to SyntaxLanguage.CSHARP,
 )
 
+/** 不是代码的代码块：模型常用它们排和弦谱、字符画、表格。未标语言的也算，多半是同类内容。 */
+private val PLAIN_TEXT_LANGUAGES = setOf("", "text", "txt", "plain", "plaintext", "chords", "lyrics", "tab")
+
 private fun resolveLanguage(language: String): SyntaxLanguage {
     val key = language.trim().lowercase()
-    if (key.isEmpty()) return SyntaxLanguage.DEFAULT
     return LANGUAGE_ALIASES[key] ?: SyntaxLanguage.getByName(key) ?: SyntaxLanguage.DEFAULT
 }
 
 /** 用 highlights 产出的 token 区间构建 [AnnotatedString]；解析异常时 `runCatching` 兜底为纯文本。 */
-private fun highlightCode(code: String, language: String, theme: SyntaxTheme): AnnotatedString {
+internal fun highlightCode(code: String, language: String, theme: SyntaxTheme): AnnotatedString {
+    // 纯文本不能走 SyntaxLanguage.DEFAULT：它把 # 之后当注释，和弦「D/F# – Em7」会从 # 起整行变灰
+    if (language.trim().lowercase() in PLAIN_TEXT_LANGUAGES) return AnnotatedString(code)
     val highlights = runCatching {
         Highlights.Builder()
             .code(code)
