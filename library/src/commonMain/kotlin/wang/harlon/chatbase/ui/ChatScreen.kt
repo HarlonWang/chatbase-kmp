@@ -219,7 +219,8 @@ fun ChatScreen(
                                                 viewModel.sendText(suggestion.prompt)
                                             } else {
                                                 val prompts = suggestions.filterNot { it.autoSend }.map { it.prompt }
-                                                val text = draftFor(suggestion.prompt, state.input, prompts)
+                                                // 直接取 VM 的最新值：state 要等重组才更新，打完字立刻点会盖掉最后几个字
+                                                val text = draftFor(suggestion.prompt, viewModel.uiState.value.input, prompts)
                                                 viewModel.updateInput(text)
                                                 draft = ChatInputDraft(text)
                                             }
