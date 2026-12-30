@@ -50,8 +50,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +65,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -111,6 +117,9 @@ import wang.harlon.chatbase.resources.chat_voice_transcribing
 import wang.harlon.chatbase.resources.chat_user_image
 import wang.harlon.chatbase.resources.chat_web_search
 
+/** 由外部填进输入框的一段文字。按引用区分：同一段文字再填一次也要重新聚焦。 */
+class ChatInputDraft(val text: String)
+
 /**
  * 底部输入区：图片入口（拍照/相册）+ 待发缩略图条 + 输入框 + 发送按钮。
  *
@@ -134,6 +143,7 @@ import wang.harlon.chatbase.resources.chat_web_search
  * @param isTranscribing 转写在途：麦克风位显示 loading，输入框占位改为「正在识别」
  * @param onVoiceRecorded 一段合格的录音就绪（松手或触顶）
  * @param onVoiceOutcome 转写前就结束的语音结果（取消 / 太短 / 权限 / Pro 闸），供埋点
+ * @param draft 刚由外部填入 [input] 的文字：换成新实例时聚焦输入框、光标移到末尾并弹出键盘
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -157,6 +167,7 @@ fun ChatInputBar(
     voiceMaxDurationMs: Int = 60_000,
     onVoiceRecorded: (VoiceRecording) -> Unit = {},
     onVoiceOutcome: (ChatVoiceOutcome, Long?) -> Unit = { _, _ -> },
+    draft: ChatInputDraft? = null,
 ) {
     // 进入页面自动聚焦输入框，键盘随焦点自动弹出（官方做法：focusRequester + 在组合外 requestFocus）
     val inputFocusRequester = remember { FocusRequester() }
@@ -168,6 +179,19 @@ fun ChatInputBar(
             autoFocused = true
             inputFocusRequester.requestFocus()
         }
+    }
+    // 文字以 input 为准，这里只多存光标与输入法组字区：TextField 的 String 重载在外部改字后光标留在原位，
+    // 填入草稿时会停在开头，用户接着粘贴就跑到草稿前面去了
+    var fieldValue by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
+    val currentInput by rememberUpdatedState(input)
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(draft) {
+        val text = draft?.text ?: return@LaunchedEffect
+        // input 经 StateFlow 回来会晚一帧，等它到了再放光标，否则位置会被旧文字的长度截断
+        snapshotFlow { currentInput }.first { it == text }
+        fieldValue = TextFieldValue(text, TextRange(text.length))
+        inputFocusRequester.requestFocus()
+        keyboard?.show()
     }
     val loggedIn by chatHost.isLoggedIn.collectAsState(chatHost.isLoggedInNow())
 
@@ -413,8 +437,11 @@ fun ChatInputBar(
                     }
                 }
                 TextField(
-                    value = input,
-                    onValueChange = onInputChange,
+                    value = fieldValue.copy(text = input),
+                    onValueChange = {
+                        fieldValue = it
+                        onInputChange(it.text)
+                    },
                     // focusRequester 必须声明在可聚焦项之前才会关联（官方文档「焦点修饰符的优先级」）
                     modifier = Modifier.focusRequester(inputFocusRequester).weight(1f),
                     enabled = !isTranscribing,
