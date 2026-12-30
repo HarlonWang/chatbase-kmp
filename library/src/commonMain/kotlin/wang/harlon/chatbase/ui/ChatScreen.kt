@@ -56,13 +56,26 @@ import wang.harlon.chatbase.resources.chat_voice_failed
 import wang.harlon.chatbase.store.InMemoryChatStore
 import wang.harlon.chatbase.store.rememberDefaultChatStore
 
-/**
- * 空会话欢迎态的建议动作（宿主注入）。
- *
- * @param autoSend true：点击即以 [prompt] 发送一条普通消息。false：只把 [prompt] 填进输入框、光标停在末尾，
- *   等用户补完自己发送，用于「需要用户先给材料」的动作；输入框里已有的文字保留在 [prompt] 之后
- */
-data class ChatSuggestion(val label: String, val prompt: String, val autoSend: Boolean = true)
+/** 空会话欢迎态的建议动作（宿主注入）。[prompt] 对 [ChatSuggestionAction.ATTACH_IMAGE] 无意义。 */
+data class ChatSuggestion(
+    val label: String,
+    val prompt: String = "",
+    val action: ChatSuggestionAction = ChatSuggestionAction.SEND,
+)
+
+enum class ChatSuggestionAction {
+    /** 以 prompt 直接发送一条普通消息 */
+    SEND,
+
+    /**
+     * 只把 prompt 填进输入框、光标停在末尾，等用户补完自己发送，用于「需要用户先给材料」的动作；
+     * 输入框里已有的文字保留在 prompt 之后
+     */
+    FILL_INPUT,
+
+    /** 让用户拍照或选图，选完停在输入框。发图要登录，宿主没有登录能力时不显示这个建议 */
+    ATTACH_IMAGE,
+}
 
 /** 把 [prompt] 放到 [input] 前面；[input] 以 [prompts] 之一开头（刚点过别的建议）时替换掉那段，不叠加。 */
 internal fun draftFor(prompt: String, input: String, prompts: List<String>): String {
@@ -195,6 +208,7 @@ fun ChatScreen(
                     val caps by viewModel.currentCaps.collectAsState()
                     val allowanceNotice by viewModel.allowanceNotice.collectAsState()
                     var draft by remember { mutableStateOf<ChatInputDraft?>(null) }
+                    var attachRequest by remember { mutableStateOf<ChatAttachRequest?>(null) }
                     Column {
                         allowanceNotice?.let {
                             AllowanceNoticeBar(
@@ -212,17 +226,20 @@ fun ChatScreen(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                suggestions.forEach { suggestion ->
+                                val visible = suggestions.filter { it.action != ChatSuggestionAction.ATTACH_IMAGE || chatHost.canSignIn }
+                                visible.forEach { suggestion ->
                                     OutlinedButton(
                                         onClick = {
-                                            if (suggestion.autoSend) {
-                                                viewModel.sendText(suggestion.prompt)
-                                            } else {
-                                                val prompts = suggestions.filterNot { it.autoSend }.map { it.prompt }
-                                                // 直接取 VM 的最新值：state 要等重组才更新，打完字立刻点会盖掉最后几个字
-                                                val text = draftFor(suggestion.prompt, viewModel.uiState.value.input, prompts)
-                                                viewModel.updateInput(text)
-                                                draft = ChatInputDraft(text)
+                                            when (suggestion.action) {
+                                                ChatSuggestionAction.SEND -> viewModel.sendText(suggestion.prompt)
+                                                ChatSuggestionAction.FILL_INPUT -> {
+                                                    val prompts = suggestions.filter { it.action == ChatSuggestionAction.FILL_INPUT }.map { it.prompt }
+                                                    // 直接取 VM 的最新值：state 要等重组才更新，打完字立刻点会盖掉最后几个字
+                                                    val text = draftFor(suggestion.prompt, viewModel.uiState.value.input, prompts)
+                                                    viewModel.updateInput(text)
+                                                    draft = ChatInputDraft(text)
+                                                }
+                                                ChatSuggestionAction.ATTACH_IMAGE -> attachRequest = ChatAttachRequest()
                                             }
                                         },
                                         enabled = !state.isBusy,
@@ -260,6 +277,7 @@ fun ChatScreen(
                             onVoiceRecorded = viewModel::sendVoice,
                             onVoiceOutcome = viewModel::reportVoiceOutcome,
                             draft = draft,
+                            attachRequest = attachRequest,
                         )
                     }
                 },

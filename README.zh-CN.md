@@ -77,7 +77,12 @@ ChatScreen(
 )
 ```
 
-点击建议会直接发送它的 prompt。需要用户先给材料（一段文字、一个主题）的动作，传 `autoSend = false`：prompt 只填进输入框，由用户补完再发送。
+点击建议会直接发送它的 prompt。用 `action` 可以改成：
+
+- `ChatSuggestionAction.FILL_INPUT`：prompt 只填进输入框，由用户补完再发送。适合需要用户先给材料（一段文字、一个主题）的动作。
+- `ChatSuggestionAction.ATTACH_IMAGE`：让用户拍照或选图。宿主没有登录能力时不显示。
+
+发图需要登录。覆写 `ChatHost.signIn(source, onSuccess)`，用户登录成功后会直接接着选图。
 
 不接任何后端也能跑的最小宿主见 [`sample/`](sample/src/main/kotlin/wang/harlon/chatbase/sample/DemoChatHost.kt)。
 
