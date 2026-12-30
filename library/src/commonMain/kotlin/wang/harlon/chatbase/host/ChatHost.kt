@@ -69,6 +69,12 @@ interface ChatHost {
     /** 唤起宿主登录流程。[source] 为入口标识（如 "chat_welcome"），供宿主埋点归因。 */
     fun signIn(source: String)
 
+    /**
+     * 同上，登录成功后回调 [onSuccess]，用于接着做被登录打断的事（如选图）。用户放弃登录时不得回调，也不得留到下次登录。
+     * 不实现则登录后停在原处，由用户重新点一次。
+     */
+    fun signIn(source: String, onSuccess: () -> Unit) = signIn(source)
+
     /** 打开宿主的 Pro 订阅页。[source] 取 [PaywallSource]，供宿主埋点归因。 */
     fun openPaywall(source: String)
 

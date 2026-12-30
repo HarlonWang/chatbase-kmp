@@ -69,6 +69,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -120,6 +122,14 @@ import wang.harlon.chatbase.resources.chat_web_search
 /** 由外部填进输入框的一段文字。按引用区分：同一段文字再填一次也要重新聚焦。 */
 class ChatInputDraft(val text: String)
 
+/** 由外部发起的一次「拍照或选图」。按引用区分，每点一次给一个新实例。 */
+class ChatAttachRequest
+
+private enum class ImageSource { CAMERA, ALBUM }
+
+/** 登录成功后要接着做的选图。放在进程级而不是页面里：登录途中旋转屏幕会重建页面，回调写进旧页面的状态就没人看到了。 */
+private val resumeAfterSignIn = MutableStateFlow<ImageSource?>(null)
+
 /**
  * 底部输入区：图片入口（拍照/相册）+ 待发缩略图条 + 输入框 + 发送按钮。
  *
@@ -143,6 +153,7 @@ class ChatInputDraft(val text: String)
  * @param isTranscribing 转写在途：麦克风位显示 loading，输入框占位改为「正在识别」
  * @param onVoiceRecorded 一段合格的录音就绪（松手或触顶）
  * @param onVoiceOutcome 转写前就结束的语音结果（取消 / 太短 / 权限 / Pro 闸），供埋点
+ * @param attachRequest 换成新实例时让用户拍照或选图，与「+」菜单里的图片两项同一套登录闸与置灰规则
  * @param draft 刚由外部填入 [input] 的文字：换成新实例时聚焦输入框、光标移到末尾并弹出键盘
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -168,6 +179,7 @@ fun ChatInputBar(
     onVoiceRecorded: (VoiceRecording) -> Unit = {},
     onVoiceOutcome: (ChatVoiceOutcome, Long?) -> Unit = { _, _ -> },
     draft: ChatInputDraft? = null,
+    attachRequest: ChatAttachRequest? = null,
 ) {
     // 进入页面自动聚焦输入框，键盘随焦点自动弹出（官方做法：focusRequester + 在组合外 requestFocus）
     val inputFocusRequester = remember { FocusRequester() }
@@ -196,7 +208,10 @@ fun ChatInputBar(
     val loggedIn by chatHost.isLoggedIn.collectAsState(chatHost.isLoggedInNow())
 
     var menuExpanded by remember { mutableStateOf(false) }
-    var showLoginDialog by remember { mutableStateOf(false) }
+    // 菜单由 attachRequest 打开时只列图片两项
+    var menuImagesOnly by remember { mutableStateOf(false) }
+    // 被登录拦下的选图动作：非空即显示登录引导
+    var loginGatedSource by remember { mutableStateOf<ImageSource?>(null) }
     var processingCount by remember { mutableIntStateOf(0) }
 
     val maxImages = ChatViewModel.maxImagesPerMessage()
@@ -207,6 +222,36 @@ fun ChatInputBar(
         onProcessingChange = { processingCount += it },
         onImageReady = onAddImage,
     )
+
+    fun launchPicker(source: ImageSource) = when (source) {
+        ImageSource.CAMERA -> picker.capture()
+        ImageSource.ALBUM -> picker.pickFromAlbum()
+    }
+    fun attach(source: ImageSource) {
+        if (loggedIn) launchPicker(source) else loginGatedSource = source
+    }
+    // 由当前页面的 picker 发起：回调里直接用旧页面的 picker 会抛异常
+    LaunchedEffect(picker) {
+        resumeAfterSignIn.filterNotNull().collect { source ->
+            resumeAfterSignIn.value = null
+            launchPicker(source)
+        }
+    }
+
+    val unsupported = stringResource(Res.string.chat_cap_unsupported)
+    // 满额时两个图片入口都要拦在点击之前：拍完、选完才丢弃，用户看不到任何结果；
+    // iOS 相册的 selectionLimit = 0 还表示不限张数
+    val imagesDisabledReason = when {
+        !caps.images -> unsupported
+        remaining <= 0 -> stringResource(Res.string.chat_attach_limit_reached, maxImages)
+        else -> null
+    }
+    LaunchedEffect(attachRequest) {
+        if (attachRequest == null) return@LaunchedEffect
+        menuImagesOnly = true
+        // 没有相机时只剩一项，不必再让用户选；置灰时仍开菜单，好让用户看到原因
+        if (!picker.canCapture && imagesDisabledReason == null) attach(ImageSource.ALBUM) else menuExpanded = true
+    }
 
     val isPro by chatHost.isPro.collectAsState(chatHost.currentIsPro())
     var showProDialog by remember { mutableStateOf(false) }
@@ -281,21 +326,21 @@ fun ChatInputBar(
         )
     }
 
-    if (showLoginDialog) {
+    loginGatedSource?.let { source ->
         AlertDialog(
-            onDismissRequest = { showLoginDialog = false },
+            onDismissRequest = { loginGatedSource = null },
             title = { Text(stringResource(Res.string.chat_image_login_title)) },
             text = { Text(stringResource(Res.string.chat_image_login_message)) },
             confirmButton = {
                 TextButton(onClick = {
-                    showLoginDialog = false
-                    chatHost.signIn("chat_image_dialog")
+                    loginGatedSource = null
+                    chatHost.signIn(if (menuImagesOnly) "chat_image_suggestion" else "chat_image_dialog") { resumeAfterSignIn.value = source }
                 }) {
                     Text(stringResource(Res.string.chat_image_login_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLoginDialog = false }) {
+                TextButton(onClick = { loginGatedSource = null }) {
                     Text(stringResource(Res.string.chat_image_login_dismiss))
                 }
             },
@@ -346,7 +391,10 @@ fun ChatInputBar(
                         // 造出第二个彩色重心，视线一进来先被拉到左下角。ChatGPT 与 Gemini 的
                         // composer 都是这么处理的——左侧零视觉重量，色彩预算全留给右侧那一个主操作
                         IconButton(
-                            onClick = { menuExpanded = true },
+                            onClick = {
+                                menuImagesOnly = false
+                                menuExpanded = true
+                            },
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
@@ -358,21 +406,13 @@ fun ChatInputBar(
                                 },
                             )
                         }
-                        val unsupported = stringResource(Res.string.chat_cap_unsupported)
-                        // 满额时两个图片入口都要拦在点击之前：拍完、选完才丢弃，用户看不到任何结果；
-                        // iOS 相册的 selectionLimit = 0 还表示不限张数
-                        val imagesDisabledReason = when {
-                            !caps.images -> unsupported
-                            remaining <= 0 -> stringResource(Res.string.chat_attach_limit_reached, maxImages)
-                            else -> null
-                        }
                         ChatDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
                             // 能力开关：联网搜索（勾选态 = 已开启；EchoFlow 的「菜单开启 + chip 回显」范式）
                             // Pro 闸同生图：弹窗由点击触发，不置灰，保留转化触点
-                            DropdownMenuItem(
+                            if (!menuImagesOnly) DropdownMenuItem(
                                 text = { MenuLabel(stringResource(Res.string.chat_web_search), disabledReason = unsupported.takeUnless { caps.search }) },
                                 leadingIcon = { Icon(Icons.Outlined.TravelExplore, contentDescription = null) },
                                 trailingIcon = {
@@ -389,7 +429,7 @@ fun ChatInputBar(
                                 },
                             )
                             // 生图：Pro 闸在这里（弹窗由点击触发，不拦截）；模型不支持则置灰
-                            DropdownMenuItem(
+                            if (!menuImagesOnly) DropdownMenuItem(
                                 text = {
                                     MenuLabel(stringResource(Res.string.chat_image_generation), disabledReason = unsupported.takeUnless { caps.imageGeneration })
                                 },
@@ -413,11 +453,7 @@ fun ChatInputBar(
                                 enabled = imagesDisabledReason == null,
                                 onClick = {
                                     menuExpanded = false
-                                    if (!loggedIn) {
-                                        showLoginDialog = true
-                                        return@DropdownMenuItem
-                                    }
-                                    picker.capture()
+                                    attach(ImageSource.CAMERA)
                                 },
                             )
                             if (chatHost.canSignIn) DropdownMenuItem(
@@ -426,11 +462,7 @@ fun ChatInputBar(
                                 enabled = imagesDisabledReason == null,
                                 onClick = {
                                     menuExpanded = false
-                                    if (!loggedIn) {
-                                        showLoginDialog = true
-                                        return@DropdownMenuItem
-                                    }
-                                    picker.pickFromAlbum()
+                                    attach(ImageSource.ALBUM)
                                 },
                             )
                         }

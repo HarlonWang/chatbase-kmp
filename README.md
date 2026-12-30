@@ -77,7 +77,12 @@ ChatScreen(
 )
 ```
 
-Tapping a suggestion sends its prompt. For actions that need something from the user first (their text, a topic), pass `autoSend = false`: the prompt goes into the input box and the user finishes and sends it.
+Tapping a suggestion sends its prompt. Use `action` to change that:
+
+- `ChatSuggestionAction.FILL_INPUT` puts the prompt in the input box for the user to finish and send. Use it when you need something from them first (their text, a topic).
+- `ChatSuggestionAction.ATTACH_IMAGE` lets the user take or pick a photo. It is hidden when the host cannot sign users in.
+
+Images require sign-in. Override `ChatHost.signIn(source, onSuccess)` to continue straight to the picker once the user has signed in.
 
 A minimal host that runs without any backend is in [`sample/`](sample/src/main/kotlin/wang/harlon/chatbase/sample/DemoChatHost.kt).
 
