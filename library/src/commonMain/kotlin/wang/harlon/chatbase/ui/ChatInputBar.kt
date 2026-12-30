@@ -69,6 +69,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -124,6 +126,9 @@ class ChatInputDraft(val text: String)
 class ChatAttachRequest
 
 private enum class ImageSource { CAMERA, ALBUM }
+
+/** 登录成功后要接着做的选图。放在进程级而不是页面里：登录途中旋转屏幕会重建页面，回调写进旧页面的状态就没人看到了。 */
+private val resumeAfterSignIn = MutableStateFlow<ImageSource?>(null)
 
 /**
  * 底部输入区：图片入口（拍照/相册）+ 待发缩略图条 + 输入框 + 发送按钮。
@@ -207,7 +212,6 @@ fun ChatInputBar(
     var menuImagesOnly by remember { mutableStateOf(false) }
     // 被登录拦下的选图动作：非空即显示登录引导
     var loginGatedSource by remember { mutableStateOf<ImageSource?>(null) }
-    var resumeSource by remember { mutableStateOf<ImageSource?>(null) }
     var processingCount by remember { mutableIntStateOf(0) }
 
     val maxImages = ChatViewModel.maxImagesPerMessage()
@@ -226,11 +230,12 @@ fun ChatInputBar(
     fun attach(source: ImageSource) {
         if (loggedIn) launchPicker(source) else loginGatedSource = source
     }
-    // 登录成功的回调只改状态、由这里发起：登录期间页面可能已重建，直接用旧的 picker 会抛异常
-    LaunchedEffect(resumeSource) {
-        val source = resumeSource ?: return@LaunchedEffect
-        resumeSource = null
-        launchPicker(source)
+    // 由当前页面的 picker 发起：回调里直接用旧页面的 picker 会抛异常
+    LaunchedEffect(picker) {
+        resumeAfterSignIn.filterNotNull().collect { source ->
+            resumeAfterSignIn.value = null
+            launchPicker(source)
+        }
     }
 
     val unsupported = stringResource(Res.string.chat_cap_unsupported)
@@ -329,7 +334,7 @@ fun ChatInputBar(
             confirmButton = {
                 TextButton(onClick = {
                     loginGatedSource = null
-                    chatHost.signIn(if (menuImagesOnly) "chat_image_suggestion" else "chat_image_dialog") { resumeSource = source }
+                    chatHost.signIn(if (menuImagesOnly) "chat_image_suggestion" else "chat_image_dialog") { resumeAfterSignIn.value = source }
                 }) {
                     Text(stringResource(Res.string.chat_image_login_confirm))
                 }
